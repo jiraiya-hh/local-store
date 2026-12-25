@@ -6,3 +6,4 @@ out/
 *.db-shm
 *.backup
 *.keystore.password
+.superdesign/

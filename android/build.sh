@@ -20,11 +20,14 @@ export CC_aarch64_unknown_linux_musl="$PWD/out/bin/cc-aarch64" AR_aarch64_unknow
 export CC_armv7_unknown_linux_musleabihf="$PWD/out/bin/cc-armv7" AR_armv7_unknown_linux_musleabihf="$PWD/out/bin/ar"
 export CFLAGS_aarch64_unknown_linux_musl="-mno-outline-atomics -fno-sanitize=all"
 export CFLAGS_armv7_unknown_linux_musleabihf="-fno-sanitize=all"
-# 16 KB pages: newer Android devices refuse smaller ones.
-export RUSTFLAGS="-Clinker=rust-lld -Clinker-flavor=ld.lld -Clink-self-contained=yes -Clink-arg=-zmax-page-size=16384"
+# 16 KB pages: newer Android devices refuse smaller ones. The name of the home folder stays out of the program.
+export RUSTFLAGS="-Clinker=rust-lld -Clinker-flavor=ld.lld -Clink-self-contained=yes -Clink-arg=-zmax-page-size=16384 --remap-path-prefix=$HOME=home"
 cargo build --release -j4 --target aarch64-unknown-linux-musl --target armv7-unknown-linux-musleabihf
 cp target/aarch64-unknown-linux-musl/release/local-store out/apk/lib/arm64-v8a/libstore.so
 cp target/armv7-unknown-linux-musleabihf/release/local-store out/apk/lib/armeabi-v7a/libstore.so
+
+if grep -aq "$HOME" out/apk/lib/*/libstore.so; then echo "The program names the home folder."; exit 1; fi
+python3 android/licences.py "$T"
 
 java android/JavaBase.java out/java-base.jar
 "$T/aapt2/aapt2" compile --dir android/res -o out/res.zip

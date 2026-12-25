@@ -1,5 +1,7 @@
 # Local Store
 
+**[Download for Android](https://github.com/jiraiya-hh/local-store/releases/latest/download/local-store.apk)** · **[အသုံးပြုနည်း](https://jiraiya-hh.github.io/local-store/)**
+
 Stock, orders and payment for a small shop. One device holds the database: an Android phone
 or tablet (the APK), or a laptop (the program itself). Other phones join by scanning a QR
 picture and use their browser. No internet needed.
@@ -35,6 +37,6 @@ them no update can be installed over the app; people would have to remove it and
 
 ## Licence
 
-MIT, see [LICENSE](LICENSE). Free to use, change and share.
+MIT, see [LICENSE](LICENSE). Free to use, change and share. The parts it is built from: [THIRD-PARTY.txt](THIRD-PARTY.txt).
 
 Made by [Hein Htet Linn Nyan](https://www.linkedin.com/in/hein-htet-linn-nyan).
