@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+	<string name="open">ဆိုင် ဖွင့်ထားသည်</string>
+	<string name="running">Local Store အလုပ်လုပ်နေသည်</string>
+	<string name="can_send">အော်ဒါယူသော ဖုန်းမှ အော်ဒါ ပို့နိုင်သည်။</string>
+	<string name="stop">ရပ်ရန်</string>
+	<string name="starting">ဆိုင်ပရိုဂရမ် ဖွင့်နေသည်…</string>
+</resources>

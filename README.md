@@ -1,0 +1,27 @@
+# Local Store
+
+Stock, orders and payment for a small shop. One device holds the database: an Android phone
+or tablet (the APK), or a laptop (the program itself). Other phones join by scanning a QR
+picture and use their browser. No internet needed.
+
+Works now: stock in (baht or kyat, for one piece or the whole batch, each purchase with its own rate), orders, payment with
+change and an agreed price, in kyat or baht, deliveries paid at the order, returns, stock from Excel or CSV
+(see `examples/stock-example.xlsx`), an optional short code for each item, pieces lost or damaged, and what buying again would cost
+at today's rate. The oldest pieces are counted as sold first. Backups are encrypted with
+the owner's password (Argon2id, XChaCha20-Poly1305) and saved by the order phone or to a file; the
+last 14 days also stay on the device.
+**Money** shows gain or loss and ROI for any dates, in baht and kyat, with shop expenses.
+
+Every device can switch between English and Burmese: Set-up on the main device, at the top on an order phone.
+At first it follows the language of the device. All Burmese words are in `web/words.js`; to correct one,
+change only its right side. The few Android notification texts are in `android/res/values-my/texts.xml`.
+
+    android/build.sh                          # out/local-store.apk, open-source tools only
+    cargo run -- --folder ~/local-store-data  # on a laptop: http://localhost:8090/main
+    cargo test
+    cargo build && node tests/shop.mjs        # orders in a real browser (needs Chromium)
+    node tests/words.mjs                      # finds texts without Burmese
+
+Tools are in `~/.local/share/android-open-tools`. The signing key and its password are in
+`~/.local/share/local-store-key` and exist only there: copy that folder to a safe disk. Without
+them no update can be installed over the app; people would have to remove it and bring back a backup.

@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Local Store: order</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css"></head>
+<body>
+<p class="actions" style="justify-content:space-between;margin:0 0 16px"><span id="back" hidden><button id="orders" data-tr>Back to orders</button></span><button class="language"></button></p>
+<div id="backup" class="notice" hidden><p data-tr>Keep a copy of the shop on this phone. It is locked with the owner's password.</p><button id="keep" data-tr>Save today's backup</button></div>
+<h1 data-tr>New order</h1>
+<p><label><span data-tr>Your name</span><input id="name" maxlength="30" autocomplete="off"></label></p>
+<p><input id="find" type="search" placeholder="Find by name or code" aria-label="Find by name or code" autocomplete="off"></p>
+<div class="items" id="items"></div>
+<p><label class="check"><input type="checkbox" id="deliver"> <span data-tr>Deliver this order</span></label></p>
+<div id="where" hidden><label><span data-tr>Name, place and phone number</span><input id="address" maxlength="200" autocomplete="off"></label><label style="margin-top:12px"><span data-tr>Delivery fee, Ks</span><input id="fee" inputmode="numeric" autocomplete="off"></label></div>
+<div class="bar"><button id="clear" data-tr>Clear</button><button id="send" class="main" disabled data-tr>Send</button></div>
+<p id="said" role="status"></p>
+<script src="/words.js"></script><script src="/common.js"></script>
+<script>
+if (location.hash.length > 1) localStorage.setItem("code", location.hash.slice(1));
+$("name").value = localStorage.getItem("name") || "";
+$("name").oninput = () => localStorage.setItem("name", $("name").value.trim());
+const seller = () => $("name").value.trim() || "Phone";
+// On the main device itself there is a way back to its own screen.
+$("back").hidden = location.hostname !== "localhost";
+$("orders").onclick = () => { location.href = "/main"; };
+let items = [], chosen = new Map(), key = null, sending = false;
+
+function say(text, kind) { $("said").textContent = text; $("said").className = kind; }
+async function ask(path, body, asFile) {
+	const options = { headers: { "X-Code": localStorage.getItem("code") || "" }, signal: AbortSignal.timeout(asFile ? 60000 : 8000) };
+	if (body) { options.method = "POST"; options.headers["Content-Type"] = "application/json"; options.body = JSON.stringify(body); }
+	let answer;
+	try { answer = await fetch("/api/" + path, options); }
+	catch {
+		// Kept on the phone and handed over at the next contact.
+		const times = JSON.parse(localStorage.getItem("missed") || "[]");
+		localStorage.setItem("missed", JSON.stringify([...times, Math.floor(Date.now() / 1000)].slice(-500)));
+		throw new Error(tr("The main device does not answer. Your order is still here: tap Send again."));
+	}
+	if (asFile && answer.ok) return answer;
+	const data = await answer.json();
+	if (!answer.ok) throw Object.assign(new Error(said(data.error)), { refused: answer.status === 409 });
+	return data;
+}
+async function reportMissed() {
+	const times = JSON.parse(localStorage.getItem("missed") || "[]");
+	if (!times.length) return;
+	await ask("missed", { seller: seller(), times });
+	localStorage.setItem("missed", "[]");
+}
+const feeNow = () => $("deliver").checked && $("fee").value.trim() ? number($("fee")) : 0;
+$("deliver").onchange = () => { $("where").hidden = !$("deliver").checked; key = null; draw(); };
+$("address").oninput = () => { key = null; };
+$("fee").oninput = () => { key = null; draw(); };
+function draw() {
+	const wanted = $("find").value.trim().toLowerCase();
+	const found = items.filter((i) => matches(i, wanted));
+	$("items").replaceChildren(...found.map((item) => {
+		const count = chosen.get(item.id) || 0;
+		// A changed order is a new order, so it needs a new key.
+		return h("button", { class: "item", disabled: sending || count >= item.free, onclick: () => { chosen.set(item.id, count + 1); key = null; say("", ""); draw(); } },
+			item.name, h("small", {}, [item.code, details(item)].filter(Boolean).join(" · ")), h("small", {}, ks(item.price)), h("small", {}, tr("{0} left", item.free)), count > 0 && h("b", {}, String(count)));
+	}));
+	if (!found.length) $("items").append(h("p", { class: "soft" }, items.length ? tr("Nothing found.") : tr("No stock yet. Add it on the main device.")));
+	const total = items.reduce((sum, i) => sum + i.price * (chosen.get(i.id) || 0), 0) + (chosen.size ? feeNow() || 0 : 0);
+	$("send").textContent = total ? tr("Send {0}", ks(total)) : tr("Send");
+	$("send").disabled = !chosen.size || sending;
+	$("clear").disabled = sending;
+}
+$("find").oninput = draw;
+/** Brings the newest stock and prices, but never while an order is being chosen. */
+async function renew() {
+	if (chosen.size || sending || document.hidden) return;
+	const fresh = await ask("items");
+	if (chosen.size || sending || JSON.stringify(fresh) === JSON.stringify(items)) return;
+	items = fresh; draw();
+}
+$("clear").onclick = () => { chosen.clear(); key = null; say("", ""); draw(); };
+$("send").onclick = async () => {
+	const fee = feeNow(), delivery = $("deliver").checked ? { address: $("address").value, fee } : null;
+	if (delivery && (!delivery.address.trim() || fee === null)) { say(tr("Write where to deliver, and the fee as a number."), "bad"); return; }
+	key = key || newKey();
+	sending = true; draw(); say(tr("Sending…"), "");
+	const began = performance.now();
+	try {
+		const { id } = await ask("order", { seller: seller(), key, delivery, lines: [...chosen].map(([item_id, qty]) => ({ item_id, qty })) });
+		say(tr("Order {0} arrived in {1} s", id, ((performance.now() - began) / 1000).toFixed(1)), "good");
+		chosen.clear(); key = null; $("find").value = $("address").value = $("fee").value = ""; $("deliver").checked = false; $("where").hidden = true;
+		reportMissed().catch(() => {});
+	} catch (e) {
+		say(e.message, "bad");
+		// Refused, perhaps sold out: show what is really left and let the seller choose again.
+		if (e.refused) { items = await ask("items").catch(() => items); for (const [id, n] of [...chosen]) { const free = items.find((i) => i.id === id)?.free || 0; if (free < n) { free ? chosen.set(id, free) : chosen.delete(id); key = null; } } }
+	}
+	sending = false; draw(); renew().catch(() => {});
+};
+async function backupState() {
+	// The main device itself keeps no second copy of itself.
+	if (location.hostname === "localhost") return;
+	const state = await ask("phone-backup/state");
+	$("backup").hidden = !state.ready || !overdue(state, state.now);
+}
+$("keep").onclick = async () => {
+	$("keep").disabled = true;
+	try {
+		const answer = await ask("phone-backup", null, true);
+		saveFile(await answer.blob(), nameOf(answer));
+		await ask("phone-backup", { seller: seller() });
+		$("backup").hidden = true;
+		say(tr("The backup is in this phone's downloads. If the phone asks, choose Keep."), "good");
+	} catch (e) { say(e.message, "bad"); }
+	$("keep").disabled = false;
+};
+async function load() {
+	try { items = await ask("items"); draw(); say("", ""); reportMissed().catch(() => {}); }
+	catch (e) { say(e.message, "bad"); if (!items.length) setTimeout(load, 5000); }
+}
+load();
+backupState().catch(() => {});
+setInterval(() => { if (!document.hidden) backupState().catch(() => {}); }, 60000);
+setInterval(() => renew().catch(() => {}), 10000);
+</script></body></html>

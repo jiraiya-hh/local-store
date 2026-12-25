@@ -1,0 +1,8 @@
+target/
+out/
+*.keystore
+*.db
+*.db-wal
+*.db-shm
+*.backup
+*.keystore.password

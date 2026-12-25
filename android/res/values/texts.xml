@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+	<string name="open">Store is open</string>
+	<string name="running">Local Store is running</string>
+	<string name="can_send">The order phone can send orders.</string>
+	<string name="stop">Stop</string>
+	<string name="starting">Starting the store…</string>
+</resources>
