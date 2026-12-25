@@ -23,6 +23,7 @@ plain web page without any outside parts. After a change of the screens, take th
 
     node manual/pictures.mjs                  # new pictures from the real app, with made-up goods
     node manual/check.mjs                     # every button named in the manual is in the app
+    manual/publish.sh "What changed"         # to the public repo local-store-manual (GitHub Pages)
     android/build.sh                          # out/local-store.apk, open-source tools only
     cargo run -- --folder ~/local-store-data  # on a laptop: http://localhost:8090/main
     cargo test
