@@ -90,6 +90,22 @@ public class MainActivity extends Activity {
 			public void saveBackup() {
 				runOnUiThread(MainActivity.this::askWhereToSave);
 			}
+
+			@JavascriptInterface
+			public String updateState() {
+				Updater.lookSometimes();
+				return Updater.state(MainActivity.this);
+			}
+
+			@JavascriptInterface
+			public void lookForUpdate() {
+				Updater.look(true);
+			}
+
+			@JavascriptInterface
+			public void update() {
+				Updater.install(getApplicationContext());
+			}
 		}, "LocalStoreApp");
 	}
 

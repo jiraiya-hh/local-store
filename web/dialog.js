@@ -85,11 +85,11 @@ async function change(button, path, body) {
 }
 
 /** Opens a dialog; `build(close)` returns its contents, where `false` stands for nothing. */
-function dialog(title, build) {
+function dialog(title, build, end = tr("Close")) {
 	const close = () => box.close();
-	const end = h("p", { style: "margin-top:24px" }, button(tr("Close"), close));
+	const last = h("p", { style: "margin-top:24px" }, button(end, close));
 	const box = h("dialog", { onclose: () => box.remove() });
-	box.append(h("div", {}, h("h2", {}, title), build(close), end));
+	box.append(h("div", {}, h("h2", {}, title), build(close), last));
 	document.body.append(box);
 	box.showModal();
 	// The first button may be far down; reading starts at the top.

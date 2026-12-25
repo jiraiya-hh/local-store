@@ -31,7 +31,7 @@ const MOST_BYTES: usize = 5 * 1024 * 1024;
 const MOST_BACKUP: usize = 200 * 1024 * 1024;
 
 /// The scripts of both pages; none of them holds a secret.
-const SCRIPTS: [(&str, &str); 13] = [
+const SCRIPTS: [(&str, &str); 14] = [
 	("/words.js", include_str!("../web/words.js")),
 	("/common.js", include_str!("../web/common.js")),
 	("/order.js", include_str!("../web/order.js")),
@@ -44,6 +44,7 @@ const SCRIPTS: [(&str, &str); 13] = [
 	("/backup.js", include_str!("../web/backup.js")),
 	("/money.js", include_str!("../web/money.js")),
 	("/rate.js", include_str!("../web/rate.js")),
+	("/update.js", include_str!("../web/update.js")),
 	("/main.js", include_str!("../web/main.js")),
 ];
 

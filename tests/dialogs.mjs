@@ -5,7 +5,7 @@ import { spawn } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { chromium, open, until } from "./browser.mjs";
+import { chromium, open, until, wait } from "./browser.mjs";
 
 const folder = mkdtempSync(join(homedir(), "local-store-check-"));
 const main = "http://localhost:18090";
@@ -114,6 +114,43 @@ async function bringBack() {
 	await toasted("The backup is back");
 }
 
+/** The app side is played here: a new version, "Later", and how the loading is shown. */
+async function updateApp() {
+	const hidden = (id) => page.run(`$("${id}").hidden`);
+	assert.equal(await hidden("update"), true, "a laptop has no update button");
+	await page.run(`window.update = { version: "0.9.0", latest: "", step: "", percent: 0, problem: "" };
+		window.LocalStoreApp = {
+			updateState: () => JSON.stringify(update),
+			lookForUpdate: () => { update.latest = "0.10.0"; },
+			update: () => { update.step = "loading"; update.percent = 40; },
+		}; drawUpdate();`);
+	// Nobody is asked while typing; the question comes when the field is left.
+	await page.tap("Rate");
+	await page.run(`$("buyrate").focus(); update.latest = "0.10.0"; drawUpdate()`);
+	const asked = () => page.run(`!!document.querySelector("dialog")`);
+	assert.equal(await page.run(`document.activeElement.id`), "buyrate");
+	assert.equal(await asked(), false);
+	await page.run(`$("buyrate").blur()`);
+	await page.sees("Version 0.10.0 is ready. Update?");
+	await noFalse();
+	await page.tap("Later");
+	await closed();
+	await page.run(`drawUpdate()`);
+	assert.equal(await asked(), false, "not again today");
+	// Tomorrow the question comes back.
+	await page.run(`localStorage.setItem("laterat", Date.now() - 25 * 3600 * 1000)`);
+	await page.sees("Version 0.10.0 is ready. Update?");
+	await page.tap("Update now");
+	await closed();
+	await page.sees("Loading the new version: 40%");
+	await page.run(
+		`update.step = ""; update.problem = "There is not enough space on this device."`,
+	);
+	await toasted("There is not enough space");
+	assert.equal(await page.run(`$("updatenow").disabled`), false);
+	await page.run(`delete window.LocalStoreApp; drawUpdate()`);
+}
+
 try {
 	({ code } = await until("start", () => state("overview")));
 	await until("browser", async () => (await fetch("http://127.0.0.1:18091/json/version")).ok);
@@ -132,11 +169,14 @@ try {
 	await correctItem();
 	await takeAndRemove();
 	await bringBack();
+	await updateApp();
 	console.log("The dialogs work.");
 } finally {
 	const programs = [shop, browser];
 	const gone = Promise.all(programs.map((p) => new Promise((r) => p.on("exit", r))));
 	for (const p of programs) p.kill();
 	await gone;
+	// The browser's helpers may still write for a moment.
+	await wait(500);
 	rmSync(folder, { recursive: true, force: true, maxRetries: 5 });
 }

@@ -21,6 +21,10 @@ written later on the main device; until then the report says that the gain is to
 **Rate** has a calculator for baht and kyat, and compares today's rate with the last one, as in
 [baht-kyat](https://github.com/jiraiya-hh/baht-kyat).
 
+The Android app looks for a new version on GitHub (twice a day, when there is internet) and asks whether to update;
+nothing about the shop is sent. Android checks the signature and asks before it installs. For a release, the tag must be
+`v` and the version, with `local-store.apk` attached.
+
 Every device can switch between English and Burmese: Set-up on the main device, at the top on an order phone.
 At first it follows the language of the device. All Burmese words are in `web/words.js`; to correct one,
 change only its right side. The few Android notification texts are in `android/res/values-my/texts.xml`.

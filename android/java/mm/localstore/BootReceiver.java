@@ -4,10 +4,14 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 
-/** Starts the shop again after the tablet was switched off. */
+/** Starts the shop again after the device was switched off or the app was updated. */
 public class BootReceiver extends BroadcastReceiver {
 	@Override
 	public void onReceive(Context context, Intent intent) {
-		if (Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) StoreService.start(context);
+		String what = intent.getAction();
+		if (Intent.ACTION_BOOT_COMPLETED.equals(what)
+				|| Intent.ACTION_MY_PACKAGE_REPLACED.equals(what)) {
+			StoreService.start(context);
+		}
 	}
 }

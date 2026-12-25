@@ -5,6 +5,7 @@
 <link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css"></head>
 <body>
 <p id="offline" class="bad" hidden data-tr>The store program does not answer. Trying again…</p>
+<p id="newversion" class="notice plain" hidden></p>
 <nav id="tabs">
 <button value="orders" data-tr>Orders</button>
 <button value="stock" data-tr>Stock</button>
@@ -109,6 +110,13 @@ autocomplete="off" placeholder="1 baht = … Ks"></label>
 <button id="restore" data-tr>Bring back a backup</button>
 </div>
 <input id="backupfile" type="file" hidden>
+<div id="update" style="margin-top:32px" hidden>
+<h2 data-tr>App version</h2>
+<p id="version"></p>
+<p id="updatestate" role="status"></p>
+<button id="look" data-tr>Look for a new version</button>
+<button class="main" id="updatenow" data-tr>Update</button>
+</div>
 <h2 style="margin-top:32px" data-tr>Is this device always awake?</h2><div id="health"></div>
 </section>
 <script src="/words.js"></script>
@@ -122,5 +130,6 @@ autocomplete="off" placeholder="1 baht = … Ks"></label>
 <script src="/backup.js"></script>
 <script src="/money.js"></script>
 <script src="/rate.js"></script>
+<script src="/update.js"></script>
 <script src="/main.js"></script>
 </body></html>

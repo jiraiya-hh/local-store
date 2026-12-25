@@ -72,6 +72,7 @@ function drawHealth() {
 }
 
 async function refresh() {
+	drawUpdate();
 	try {
 		[all, stock] = await Promise.all([api("overview"), api("stock")]);
 		$("offline").hidden = true;

@@ -323,6 +323,22 @@ const SCREEN = {
 	"{0}: stopped for {1}": "{0} - {1} ရပ်နေခဲ့သည်",
 	"Times the phone could not reach this device: {0}": "ဖုန်းက ဒီစက်ကို ချိတ်မရသည့်အကြိမ် - {0}",
 
+	// Update
+	"App version": "App ဗားရှင်း",
+	"This is version {0}.": "အခု ဗားရှင်း {0}",
+	"Version {0} is ready.": "ဗားရှင်းအသစ် {0} ရပြီ",
+	"This is the newest version.": "နောက်ဆုံး ဗားရှင်း ဖြစ်သည်။",
+	"Look for a new version": "ဗားရှင်းအသစ် ရှာရန်",
+	"Looking…": "ရှာနေသည်…",
+	"Loading the new version: {0}%": "ဗားရှင်းအသစ် ဒေါင်းလုဒ်လုပ်နေသည် - {0}%",
+	Update: "Update လုပ်ရန်",
+	Later: "နောက်မှ",
+	"Update now": "အခု update လုပ်ရန်",
+	"Version {0} is ready. Update?": "ဗားရှင်းအသစ် {0} ရပြီ။ update လုပ်မလား။",
+	"Save a backup first. Your stock and sales stay on this device.":
+		"မိတ္တူ အရင်သိမ်းပါ။ ပစ္စည်းစာရင်းနှင့် ရောင်းစာရင်းများ ဒီစက်ထဲ ဆက်ရှိနေမည်။",
+	"It needs internet, about 5 MB. Then Android asks whether to install it. The shop stops for a moment; open the app again afterwards.":
+		"အင်တာနက် လိုသည်၊ 5 MB ခန့်။ ပြီးလျှင် Android က ထည့်သွင်းမလား မေးမည်။ ဆိုင်ပရိုဂရမ် ခဏရပ်မည်။ ပြီးလျှင် app ကို ပြန်ဖွင့်ပါ။",
 	// Backup
 	Backup: "အရန်မိတ္တူ",
 	"Make a backup": "မိတ္တူ လုပ်ရန်",
@@ -365,6 +381,11 @@ const SCREEN = {
 
 /** Messages from the program on the main device. */
 const MESSAGES = {
+	"GitHub cannot be reached. Is there internet?": "GitHub သို့ ချိတ်မရပါ။ အင်တာနက် ရှိမရှိ စစ်ပါ။",
+	"The new version could not be loaded. Please try again.":
+		"ဗားရှင်းအသစ် ဒေါင်းလုဒ်လုပ်မရပါ။ ထပ်ကြိုးစားပါ။",
+	"Android did not install the new version.": "Android က ဗားရှင်းအသစ် မထည့်သွင်းခဲ့ပါ။",
+	"There is not enough space on this device.": "ဒီစက်တွင် နေရာလွတ် မလုံလောက်ပါ။",
 	"Only the main device can do this.": "ပင်မစက်တွင်သာ လုပ်နိုင်သည်။",
 	"Scan the picture on the main device again.": "ပင်မစက်ပေါ်က ပုံကို ပြန်စကင်ဖတ်ပါ။",
 	"The main device could not save this: {0}": "ပင်မစက်တွင် သိမ်းမရပါ - {0}",

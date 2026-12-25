@@ -195,6 +195,12 @@ try {
 	await shot("join");
 	await at("အရန်မိတ္တူ");
 	await shot("backup");
+	await page.run(
+		`window.LocalStoreApp = { updateState: () => JSON.stringify({ version: "0.10.0", latest: "0.11.0", step: "", percent: 0, problem: "" }) }; scrollTo(0, 0); drawUpdate()`,
+	);
+	await shot("update");
+	await page.tap("နောက်မှ");
+	await page.run(`delete window.LocalStoreApp; drawUpdate()`);
 	await page.tap("မိတ္တူမှ");
 	await shot("restore");
 	const phone = await inBurmese(`/#${code}`);
