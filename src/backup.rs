@@ -49,16 +49,14 @@ pub fn new_key(password: &str) -> Result<NewKey> {
 		return refuse("The password needs at least 8 letters or numbers.");
 	}
 	let salt = random()?;
-	Ok(NewKey {
-		key: key_from(password, &salt)?,
-		salt,
-	})
+	Ok(NewKey { key: key_from(password, &salt)?, salt })
 }
 
 /// Only the key is kept, never the password.
 pub fn set_key(conn: &Connection, new: &NewKey) -> Result<()> {
 	conn.execute(
-		"INSERT OR REPLACE INTO setting VALUES ('backup_salt', hex(?)), ('backup_key', hex(?))",
+		"INSERT OR REPLACE INTO setting VALUES
+			('backup_salt', hex(?)), ('backup_key', hex(?))",
 		params![&new.salt[..], &new.key[..]],
 	)?;
 	Ok(())
@@ -88,10 +86,7 @@ fn remove(file: &Path) -> Result<()> {
 
 /// The encrypted backup of everything.
 pub fn make(conn: &Connection, folder: &Path) -> Result<Vec<u8>> {
-	let (salt, key) = (
-		bytes_of(conn, "backup_salt")?,
-		bytes_of(conn, "backup_key")?,
-	);
+	let (salt, key) = (bytes_of(conn, "backup_salt")?, bytes_of(conn, "backup_key")?);
 	let file = folder.join("outgoing.db");
 	remove(&file)?;
 	copy_to(conn, &file)?;
@@ -105,13 +100,7 @@ fn lock(plain: &[u8], salt: &[u8], key: &[u8]) -> Result<Vec<u8>> {
 	let head = [MARK, salt].concat();
 	let cipher = XChaCha20Poly1305::new_from_slice(key).map_err(|e| failed("Key", e))?;
 	let body = cipher
-		.encrypt(
-			XNonce::from_slice(&nonce),
-			Payload {
-				msg: plain,
-				aad: &head,
-			},
-		)
+		.encrypt(XNonce::from_slice(&nonce), Payload { msg: plain, aad: &head })
 		.map_err(|e| failed("The backup could not be made", e))?;
 	Ok([&head[..], &nonce, &body].concat())
 }
@@ -124,20 +113,15 @@ fn unlock(file: &[u8], password: &str) -> Result<Vec<u8>> {
 	let key = key_from(password, &file[MARK.len()..head])?;
 	let cipher = XChaCha20Poly1305::new_from_slice(&key).map_err(|e| failed("Key", e))?;
 	let (nonce, body) = file[head..].split_at(NONCE);
-	cipher.decrypt(
-		XNonce::from_slice(nonce),
-		Payload {
-			msg: body,
-			aad: &file[..head],
-		},
-	)
-	.map_err(|_| Error::Refused("Wrong password, or the file is damaged.".into()))
+	cipher.decrypt(XNonce::from_slice(nonce), Payload { msg: body, aad: &file[..head] })
+		.map_err(|_| Error::Refused("Wrong password, or the file is damaged.".into()))
 }
 
 /// Remembers that a copy has left this device.
 pub fn left(conn: &Connection, to: &str) -> Result<()> {
 	conn.execute(
-		"INSERT OR REPLACE INTO setting VALUES ('backup_at', unixepoch()), ('backup_to', ?)",
+		"INSERT OR REPLACE INTO setting VALUES
+			('backup_at', unixepoch()), ('backup_to', ?)",
 		[to],
 	)?;
 	Ok(())
@@ -146,7 +130,9 @@ pub fn left(conn: &Connection, to: &str) -> Result<()> {
 pub fn state(conn: &Connection) -> Result<Value> {
 	let at = setting(conn, "backup_at")?.and_then(|v| v.parse::<i64>().ok());
 	Ok(json!({
-		"ready": setting(conn, "backup_key")?.is_some(), "at": at, "to": setting(conn, "backup_to")?,
+		"ready": setting(conn, "backup_key")?.is_some(),
+		"at": at,
+		"to": setting(conn, "backup_to")?,
 	}))
 }
 
@@ -155,17 +141,22 @@ fn copies_in(folder: &Path) -> PathBuf {
 }
 
 /// Names of the copies on this device, newest first.
-pub fn copies(folder: &Path) -> Vec<String> {
-	let found = std::fs::read_dir(copies_in(folder))
-		.into_iter()
-		.flatten()
-		.flatten();
-	let mut names: Vec<String> = found
-		.filter_map(|f| f.file_name().into_string().ok())
-		.filter_map(|n| n.strip_suffix(".db").map(String::from))
-		.collect();
+pub fn copies(folder: &Path) -> Result<Vec<String>> {
+	let unreadable = |e| failed("The copies cannot be read", e);
+	let place = copies_in(folder);
+	if !place.exists() {
+		return Ok(Vec::new());
+	}
+	let mut names = Vec::new();
+	for file in std::fs::read_dir(place).map_err(unreadable)? {
+		let name = file.map_err(unreadable)?.file_name();
+		// Other files are not ours.
+		if let Some(name) = name.to_str().and_then(|n| n.strip_suffix(".db")) {
+			names.push(name.to_string());
+		}
+	}
 	names.sort_unstable_by(|a, b| b.cmp(a));
-	names
+	Ok(names)
 }
 
 fn is_daily(name: &str) -> bool {
@@ -187,7 +178,7 @@ pub fn daily(conn: &Connection, folder: &Path) -> Result<()> {
 	copy_to(conn, &unfinished)?;
 	std::fs::rename(&unfinished, &file)
 		.map_err(|e| failed("Today's copy could not be made", e))?;
-	for old in copies(folder).iter().filter(|n| is_daily(n)).skip(DAYS) {
+	for old in copies(folder)?.iter().filter(|n| is_daily(n)).skip(DAYS) {
 		remove(&place.join(format!("{old}.db")))?;
 	}
 	Ok(())
@@ -209,15 +200,12 @@ pub fn check_file(folder: &Path, file: &[u8], password: &str) -> Result<Value> {
 
 /// The same for a copy on this device.
 pub fn check_copy(folder: &Path, name: &str) -> Result<Value> {
-	if !copies(folder).iter().any(|n| n == name) {
+	if !copies(folder)?.iter().any(|n| n == name) {
 		return refuse("This copy is no longer there.");
 	}
 	remove(&waiting(folder))?;
-	std::fs::copy(
-		copies_in(folder).join(format!("{name}.db")),
-		waiting(folder),
-	)
-	.map_err(|e| failed("There is no room for the copy", e))?;
+	std::fs::copy(copies_in(folder).join(format!("{name}.db")), waiting(folder))
+		.map_err(|e| failed("There is no room for the copy", e))?;
 	check(folder)
 }
 
@@ -234,7 +222,8 @@ fn check(folder: &Path) -> Result<Value> {
 		"SELECT json_object('items', (SELECT count(*) FROM item),
 			'pieces', (SELECT coalesce(sum(remaining), 0) FROM batch),
 			'sales', (SELECT count(*) FROM sale WHERE status = 'paid'),
-			'until', (SELECT CAST(value AS INTEGER) FROM setting WHERE key = 'last_beat'))",
+			'until', (SELECT CAST(value AS INTEGER) FROM setting
+				WHERE key = 'last_beat'))",
 		&[],
 	)
 }
@@ -261,10 +250,7 @@ pub fn restore(conn: &mut Connection, folder: &Path, now: i64) -> Result<()> {
 	}
 	db::prepare(conn)?;
 	// The time before this device took over is not a break of this device.
-	conn.execute(
-		"INSERT OR REPLACE INTO setting VALUES ('last_beat', ?)",
-		[now.to_string()],
-	)?;
+	conn.execute("INSERT OR REPLACE INTO setting VALUES ('last_beat', ?)", [now.to_string()])?;
 	remove(&waiting(folder))
 }
 
@@ -317,10 +303,7 @@ mod tests {
 		let mut shop_two = shop(&new);
 		set_rate(&shop_two, 150_000, None).unwrap();
 		assert!(check_file(&new.0, &file, "wrong password").is_err());
-		assert!(
-			restore(&mut shop_two, &new.0, 5).is_err(),
-			"nothing was checked"
-		);
+		assert!(restore(&mut shop_two, &new.0, 5).is_err(), "nothing was checked");
 		let seen = check_file(&new.0, &file, " မြန်မာ pass 1 ").unwrap();
 		assert_eq!((&seen["items"], &seen["pieces"]), (&json!(1), &json!(10)));
 		restore(&mut shop_two, &new.0, 5).unwrap();
@@ -336,14 +319,13 @@ mod tests {
 		drop(shop_two);
 		let mut shop_two = shop(&new);
 		assert_eq!(list(&shop_two).unwrap()[0]["pieces"], 20);
-		let mode: String = shop_two
-			.query_row("PRAGMA journal_mode", [], |r| r.get(0))
-			.unwrap();
+		let mode: String =
+			shop_two.query_row("PRAGMA journal_mode", [], |r| r.get(0)).unwrap();
 		assert_eq!(mode, "wal");
 		make(&shop_two, &new.0).unwrap();
 
 		// What the second device had before was kept.
-		let before = copies(&new.0).pop().unwrap();
+		let before = copies(&new.0).unwrap().pop().unwrap();
 		check_copy(&new.0, &before).unwrap();
 		restore(&mut shop_two, &new.0, 6).unwrap();
 		assert_eq!(list(&shop_two).unwrap(), json!([]));
@@ -395,11 +377,8 @@ mod tests {
 		.unwrap();
 		daily(&conn, &place.0).unwrap();
 		daily(&conn, &place.0).unwrap();
-		let names = copies(&place.0);
-		assert_eq!(
-			(names.len(), names[DAYS - 1].as_str()),
-			(DAYS + 1, "2020-01-08")
-		);
+		let names = copies(&place.0).unwrap();
+		assert_eq!((names.len(), names[DAYS - 1].as_str()), (DAYS + 1, "2020-01-08"));
 		assert!(names[DAYS].ends_with("before restoring"));
 	}
 }

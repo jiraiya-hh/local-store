@@ -1,30 +1,60 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Local Store</title><link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css"></head>
+<title>Local Store</title>
+<link rel="icon" href="data:,"><link rel="stylesheet" href="/style.css"></head>
 <body>
 <p id="offline" class="bad" hidden data-tr>The store program does not answer. Trying again…</p>
-<nav id="tabs"><button value="orders" data-tr>Orders</button><button value="stock" data-tr>Stock</button><button value="money" data-tr>Money</button><button value="rate" data-tr>Rate</button><button value="setup" data-tr>Set-up</button></nav>
+<nav id="tabs">
+<button value="orders" data-tr>Orders</button>
+<button value="stock" data-tr>Stock</button>
+<button value="money" data-tr>Money</button>
+<button value="rate" data-tr>Rate</button>
+<button value="setup" data-tr>Set-up</button>
+</nav>
 <section id="orders">
-<div id="nobackup" class="notice" hidden><p id="nobackuptext"></p><button id="backupnow" data-tr>Make a backup</button></div>
+<div id="nobackup" class="notice" hidden>
+<p id="nobackuptext"></p>
+<button id="backupnow" data-tr>Make a backup</button>
+</div>
 <p><button class="main" id="new" data-tr>New order on this device</button></p>
 <div id="open"></div>
-<div id="tosend" style="margin-top:32px" hidden><h2 data-tr>Paid, to send</h2><div id="sendlist"></div></div>
+<div id="tosend" style="margin-top:32px" hidden>
+<h2 data-tr>Paid, to send</h2>
+<div id="sendlist">
+</div>
+</div>
 <h2 style="margin-top:32px" data-tr>Finished</h2><div id="closed"></div>
 </section>
 <section id="stock" hidden>
-<div class="actions" style="margin:0 0 12px"><button class="main" id="buy" data-tr>Add stock</button><button id="import" data-tr>From Excel or CSV</button></div>
+<div class="actions" style="margin:0 0 12px">
+<button class="main" id="buy" data-tr>Add stock</button>
+<button id="import" data-tr>From Excel or CSV</button>
+</div>
 <input id="file" type="file" hidden>
 <p id="worth"></p>
-<p><input id="find" type="search" placeholder="Find by name or code" aria-label="Find by name or code" autocomplete="off"></p>
+<p><input id="find" type="search" placeholder="Find by name or code"
+aria-label="Find by name or code" autocomplete="off"></p>
 <div id="list"></div>
 </section>
 <section id="money" hidden>
 <h2 data-tr>Write down</h2>
-<div class="actions" style="margin-bottom:32px"><button id="spend" data-tr>Shop expense</button><button id="lose" data-tr>Damaged or lost</button><button id="own" data-tr>Own use</button></div>
+<div class="actions" style="margin-bottom:32px">
+<button id="spend" data-tr>Shop expense</button>
+<button id="lose" data-tr>Damaged or lost</button>
+<button id="own" data-tr>Own use</button>
+</div>
 <h2 data-tr>Gain and loss</h2>
-<div class="actions" id="spans"><button value="today" data-tr>Today</button><button value="month" data-tr>This month</button><button value="last" data-tr>Last month</button><button value="year" data-tr>This year</button></div>
-<div class="row" style="margin-top:12px"><label><span data-tr>From</span><input type="date" id="from"></label><label><span data-tr>To</span><input type="date" id="to"></label></div>
+<div class="actions" id="spans">
+<button value="today" data-tr>Today</button>
+<button value="month" data-tr>This month</button>
+<button value="last" data-tr>Last month</button>
+<button value="year" data-tr>This year</button>
+</div>
+<div class="row" style="margin-top:12px">
+<label><span data-tr>From</span><input type="date" id="from"></label>
+<label><span data-tr>To</span><input type="date" id="to"></label>
+</div>
 <div id="report"></div>
 <h2 style="margin-top:32px" data-tr>Shop expenses</h2>
 <div id="expenses"></div>
@@ -33,15 +63,33 @@
 </section>
 <section id="rate" hidden>
 <h2 data-tr>Baht and kyat calculator</h2>
-<div class="calc" id="sellcalc"><p><b data-tr>ဘတ်ရောင်း ကျပ်ဝယ် (baht to kyat)</b> <span class="soft"></span></p>
-<div class="row"><label><span data-tr>Baht</span><input inputmode="decimal" autocomplete="off"></label><i>=</i><label><span data-tr>Kyat</span><input inputmode="decimal" autocomplete="off"></label></div></div>
-<div class="calc" id="buycalc"><p><b data-tr>ကျပ်ရောင်း ဘတ်ဝယ် (kyat to baht)</b> <span class="soft"></span></p>
-<div class="row"><label><span data-tr>Kyat</span><input inputmode="decimal" autocomplete="off"></label><i>=</i><label><span data-tr>Baht</span><input inputmode="decimal" autocomplete="off"></label></div></div>
+<div class="calc" id="sellcalc">
+<p><b data-tr>ဘတ်ရောင်း ကျပ်ဝယ် (baht to kyat)</b> <span class="soft"></span></p>
+<div class="row">
+<label><span data-tr>Baht</span><input inputmode="decimal" autocomplete="off"></label>
+<i>=</i>
+<label><span data-tr>Kyat</span><input inputmode="decimal" autocomplete="off"></label>
+</div>
+</div>
+<div class="calc" id="buycalc">
+<p><b data-tr>ကျပ်ရောင်း ဘတ်ဝယ် (kyat to baht)</b> <span class="soft"></span></p>
+<div class="row">
+<label><span data-tr>Kyat</span><input inputmode="decimal" autocomplete="off"></label>
+<i>=</i>
+<label><span data-tr>Baht</span><input inputmode="decimal" autocomplete="off"></label>
+</div>
+</div>
 <p class="soft" style="margin-bottom:32px" data-tr>Write on either side. Each way uses its own rate of today.</p>
 <h2 data-tr>Today's rate</h2>
 <form id="rates">
-<div class="row"><label><span data-tr>ကျပ်ရောင်း ဘတ်ဝယ် (you buy baht)</span><input id="buyrate" inputmode="decimal" autocomplete="off" placeholder="1 baht = … Ks"></label></div>
-<div class="row"><label><span data-tr>ဘတ်ရောင်း ကျပ်ဝယ် (you sell baht), if you want</span><input id="sellrate" inputmode="decimal" autocomplete="off" placeholder="1 baht = … Ks"></label></div>
+<div class="row">
+<label><span data-tr>ကျပ်ရောင်း ဘတ်ဝယ် (you buy baht)</span><input id="buyrate" inputmode="decimal"
+autocomplete="off" placeholder="1 baht = … Ks"></label>
+</div>
+<div class="row">
+<label><span data-tr>ဘတ်ရောင်း ကျပ်ဝယ် (you sell baht), if you want</span><input id="sellrate" inputmode="decimal"
+autocomplete="off" placeholder="1 baht = … Ks"></label>
+</div>
 <p id="rateold" class="soft"></p>
 <button class="main" data-tr>Save</button>
 </form>
@@ -55,8 +103,24 @@
 <div id="qr"></div><p class="soft" id="address"></p>
 <h2 style="margin-top:32px" data-tr>Backup</h2>
 <p id="backupstate"></p>
-<div class="actions"><button class="main" id="save" data-tr>Save a backup</button><button id="password" data-tr>Backup password</button><button id="restore" data-tr>Bring back a backup</button></div>
+<div class="actions">
+<button class="main" id="save" data-tr>Save a backup</button>
+<button id="password" data-tr>Backup password</button>
+<button id="restore" data-tr>Bring back a backup</button>
+</div>
 <input id="backupfile" type="file" hidden>
 <h2 style="margin-top:32px" data-tr>Is this device always awake?</h2><div id="health"></div>
 </section>
-<script src="/words.js"></script><script src="/common.js"></script><script src="/main.js"></script></body></html>
+<script src="/words.js"></script>
+<script src="/common.js"></script>
+<script src="/dialog.js"></script>
+<script src="/payment.js"></script>
+<script src="/stock.js"></script>
+<script src="/buy.js"></script>
+<script src="/item.js"></script>
+<script src="/import.js"></script>
+<script src="/backup.js"></script>
+<script src="/money.js"></script>
+<script src="/rate.js"></script>
+<script src="/main.js"></script>
+</body></html>

@@ -1,6 +1,7 @@
 //! The database file, its settings, and a diary of when the program was not running.
 
 use crate::error::{refuse, Result};
+use rusqlite::types::Type;
 use rusqlite::{params, Connection, OptionalExtension, ToSql};
 use serde_json::{json, Value};
 use std::path::Path;
@@ -32,7 +33,8 @@ CREATE TABLE IF NOT EXISTS item (
 CREATE TABLE IF NOT EXISTS batch (
 	id INTEGER PRIMARY KEY, item_id INTEGER NOT NULL REFERENCES item(id),
 	request_key TEXT NOT NULL UNIQUE, at INTEGER NOT NULL DEFAULT (unixepoch()),
-	qty INTEGER NOT NULL CHECK (qty > 0), remaining INTEGER NOT NULL CHECK (remaining BETWEEN 0 AND qty),
+	qty INTEGER NOT NULL CHECK (qty > 0),
+	remaining INTEGER NOT NULL CHECK (remaining BETWEEN 0 AND qty),
 	currency TEXT NOT NULL CHECK (currency IN ('THB','MMK')),
 	cost_cents INTEGER NOT NULL CHECK (cost_cents >= 0),
 	rate_milli INTEGER NOT NULL CHECK (rate_milli > 0),
@@ -105,7 +107,8 @@ UPDATE batch SET baht_milli = rate_milli, total_thb = round(total * 100000.0 / r
 	WHERE currency = 'THB';
 UPDATE taken SET cost_thb = (SELECT round(b.total_thb * 1.0 * taken.cost / max(b.total, 1))
 	FROM batch b WHERE b.id = batch_id);
-UPDATE taken SET back_thb = round(cost_thb * 1.0 * back_cost / max(cost, 1)) WHERE cost_thb IS NOT NULL;
+UPDATE taken SET back_thb = round(cost_thb * 1.0 * back_cost / max(cost, 1))
+	WHERE cost_thb IS NOT NULL;
 UPDATE batch SET value_thb = total_thb
 	- coalesce((SELECT sum(cost_thb - back_thb) FROM taken WHERE batch_id = batch.id), 0);
 UPDATE comeback SET refund_cents = refund * 100;
@@ -122,17 +125,22 @@ ALTER TABLE sale ADD COLUMN fee_thb INTEGER;
 ALTER TABLE taken ADD COLUMN write_off_id INTEGER REFERENCES write_off(id);
 UPDATE sale SET status = 'cancelled', closed_at = unixepoch()
 	WHERE status = 'open' AND NOT EXISTS (SELECT 1 FROM rate);
-UPDATE sale SET rate_milli = (SELECT buy_milli FROM rate ORDER BY id DESC LIMIT 1) WHERE status = 'open';
-UPDATE sale SET fee_thb = iif(fee = 0, 0, CAST(round(fee * 100000.0 / rate_milli) AS INTEGER));
-UPDATE sale_line SET price = (SELECT CAST(round(sale_line.price * 100000.0 / s.rate_milli) AS INTEGER)
+UPDATE sale SET rate_milli = (SELECT buy_milli FROM rate ORDER BY id DESC LIMIT 1)
+	WHERE status = 'open';
+UPDATE sale SET fee_thb = iif(fee = 0, 0,
+	CAST(round(fee * 100000.0 / rate_milli) AS INTEGER));
+UPDATE sale_line SET price =
+	(SELECT CAST(round(sale_line.price * 100000.0 / s.rate_milli) AS INTEGER)
 	FROM sale s WHERE s.id = sale_id)
 	WHERE sale_id IN (SELECT id FROM sale WHERE status = 'open');
 ";
 
 /// Since 0.9.0 a seller can add an item while selling it. `cost_state`: 0 the cost was written
 /// with the purchase, 1 nobody wrote it yet and it counts as nothing, 2 it was written later.
-const COST_LATER: &str =
-	"ALTER TABLE batch ADD COLUMN cost_state INTEGER NOT NULL DEFAULT 0 CHECK (cost_state IN (0,1,2));";
+const COST_LATER: &str = "
+ALTER TABLE batch ADD COLUMN cost_state INTEGER NOT NULL DEFAULT 0
+	CHECK (cost_state IN (0,1,2));
+";
 
 /// The form of the data this program knows.
 const VERSION: i64 = 7;
@@ -195,18 +203,17 @@ pub fn prepare(conn: &mut Connection) -> Result<()> {
 }
 
 pub fn setting(conn: &Connection, key: &str) -> Result<Option<String>> {
-	Ok(
-		conn.query_row("SELECT value FROM setting WHERE key = ?", [key], |r| {
-			r.get(0)
-		})
-		.optional()?,
-	)
+	Ok(conn.query_row("SELECT value FROM setting WHERE key = ?", [key], |r| r.get(0))
+		.optional()?)
 }
 
 /// Runs a query whose only result is one JSON text.
 pub fn json_of(conn: &Connection, sql: &str, with: &[&dyn ToSql]) -> Result<Value> {
 	let text: String = conn.query_row(sql, with, |r| r.get(0))?;
-	Ok(serde_json::from_str(&text).unwrap_or(Value::Null))
+	serde_json::from_str(&text).map_err(|e| {
+		let why = Box::new(e);
+		rusqlite::Error::FromSqlConversionFailure(0, Type::Text, why).into()
+	})
 }
 
 /// `part` of `whole` shares of an amount, rounded to a whole kyat.
@@ -235,10 +242,7 @@ pub fn beat(conn: &mut Connection, now: i64, just_started: bool) -> Result<()> {
 			params![last, now, kind],
 		)?;
 	}
-	work.execute(
-		"INSERT OR REPLACE INTO setting VALUES ('last_beat', ?)",
-		[now.to_string()],
-	)?;
+	work.execute("INSERT OR REPLACE INTO setting VALUES ('last_beat', ?)", [now.to_string()])?;
 	Ok(work.commit()?)
 }
 
@@ -273,7 +277,8 @@ pub fn health(conn: &Connection) -> Result<Value> {
 	)?;
 	let first = setting(conn, "first_start")?.and_then(|v| v.parse::<i64>().ok());
 	Ok(json!({
-		"pauses": pauses, "missed": missed, "breaks": breaks, "misses": misses, "first_start": first,
+		"pauses": pauses, "missed": missed, "breaks": breaks, "misses": misses,
+		"first_start": first,
 	}))
 }
 
@@ -298,10 +303,7 @@ mod tests {
 		beat(&mut conn, 1340, false).unwrap();
 		beat(&mut conn, 1400, true).unwrap();
 		let seen = health(&conn).unwrap();
-		assert_eq!(
-			seen["pauses"][1],
-			json!({"from": 1040, "to": 1340, "kind": "asleep"})
-		);
+		assert_eq!(seen["pauses"][1], json!({"from": 1040, "to": 1340, "kind": "asleep"}));
 		assert_eq!(seen["pauses"][0]["kind"], "stopped");
 	}
 
@@ -331,9 +333,6 @@ mod tests {
 
 	#[test]
 	fn shares_are_rounded_to_the_nearest_kyat() {
-		assert_eq!(
-			(share(100, 1, 3), share(200, 1, 3), share(5, 1, 2)),
-			(33, 67, 3)
-		);
+		assert_eq!((share(100, 1, 3), share(200, 1, 3), share(5, 1, 2)), (33, 67, 3));
 	}
 }

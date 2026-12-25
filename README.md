@@ -34,7 +34,12 @@ plain web page without any outside parts, in `docs/`; GitHub Pages shows it afte
     cargo run -- --folder ~/local-store-data  # on a laptop: http://localhost:8090/main
     cargo test
     cargo build && node tests/shop.mjs        # orders in a real browser (needs Chromium)
+    node tests/dialogs.mjs                    # corrections, removals, copies (after shop.mjs: same ports)
     node tests/words.mjs                      # finds texts without Burmese
+
+The code follows the spirit of the Linux kernel style: tabs of 8, lines up to 100, short functions that
+do one thing, little nesting, comments that say why, and no error that is dropped in silence. Before a commit:
+`cargo fmt`, `cargo clippy --all-targets` without warnings, `npx prettier@3 --write web/*.js docs/map.js tests/*.mjs`.
 
 Tools are in `~/.local/share/android-open-tools`. The signing key and its password are in
 `~/.local/share/local-store-key` and exist only there: copy that folder to a safe disk. Without

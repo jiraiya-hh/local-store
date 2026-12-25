@@ -41,6 +41,7 @@ fn end_with_parent() {
 	});
 }
 
+/// Opens the shop's data and answers until the app ends.
 #[tokio::main(worker_threads = 2)]
 async fn main() -> Outcome<()> {
 	let (mut folder, mut port) = (None, 8090);
@@ -63,11 +64,7 @@ async fn main() -> Outcome<()> {
 	if let Err(e) = backup::daily(&conn, &folder) {
 		eprintln!("{e}");
 	}
-	let app = api::App {
-		conn: Arc::new(Mutex::new(conn)),
-		folder: Arc::new(folder),
-		port,
-	};
+	let app = api::App { conn: Arc::new(Mutex::new(conn)), folder: Arc::new(folder), port };
 	let awake = app.clone();
 	tokio::spawn(async move {
 		loop {

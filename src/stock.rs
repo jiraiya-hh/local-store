@@ -45,27 +45,9 @@ pub fn stock_in(conn: &mut Connection, b: &Bought) -> Result<()> {
 	Ok(work.commit()?)
 }
 
-/// Adds one purchase; the caller saves it.
+/// Adds one purchase; the caller saves it. A purchase sent twice is saved once.
 pub fn add(work: &Connection, b: &Bought) -> Result<()> {
-	let (name, size, colour) = (b.name.trim(), b.size.trim(), b.colour.trim());
-	if name.is_empty() {
-		return refuse("Write the name of the item.");
-	}
-	if !(1..=MOST_PIECES).contains(&b.qty) {
-		return refuse("Write how many pieces.");
-	}
-	let money = 0..=MOST_MONEY;
-	if !(0..=MOST_MONEY * 100).contains(&b.goods_cents)
-		|| !money.contains(&b.extra)
-		|| !(0..=MOST_MONEY * 100).contains(&b.price)
-	{
-		return refuse("Check the prices.");
-	}
-	if b.rate_milli
-		.is_some_and(|r| !(1..=100_000_000).contains(&r))
-	{
-		return refuse("Write how many kyat you paid for one baht.");
-	}
+	check(b)?;
 	let rate = match (b.currency.as_str(), b.rate_milli) {
 		("MMK", _) => 1000,
 		("THB", Some(rate)) => rate,
@@ -85,16 +67,10 @@ pub fn add(work: &Connection, b: &Bought) -> Result<()> {
 	if known {
 		return Ok(());
 	}
-	let item: i64 = work.query_row(
-		"INSERT INTO item (name, size, colour, price, price_thb) VALUES (?, ?, ?, 0, ?)
-		 ON CONFLICT DO UPDATE SET price_thb = excluded.price_thb RETURNING id",
-		params![name, size, colour, b.price],
-		|r| r.get(0),
-	)?;
-	share_code(work, name, b.code.trim())?;
+	let item = item_of(work, b)?;
 	work.execute(
-		"INSERT INTO batch (item_id, request_key, qty, remaining, currency, goods_cents, cost_cents,
-			rate_milli, baht_milli, extra, total, value, total_thb, value_thb)
+		"INSERT INTO batch (item_id, request_key, qty, remaining, currency, goods_cents,
+			cost_cents, rate_milli, baht_milli, extra, total, value, total_thb, value_thb)
 		 VALUES (?1, ?2, ?3, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?10, ?11, ?11)",
 		params![
 			item,
@@ -111,6 +87,40 @@ pub fn add(work: &Connection, b: &Bought) -> Result<()> {
 		],
 	)?;
 	Ok(())
+}
+
+/// Refuses a purchase with something missing or out of reach.
+fn check(b: &Bought) -> Result<()> {
+	if b.name.trim().is_empty() {
+		return refuse("Write the name of the item.");
+	}
+	if !(1..=MOST_PIECES).contains(&b.qty) {
+		return refuse("Write how many pieces.");
+	}
+	let cents = 0..=MOST_MONEY * 100;
+	if !cents.contains(&b.goods_cents)
+		|| !cents.contains(&b.price)
+		|| !(0..=MOST_MONEY).contains(&b.extra)
+	{
+		return refuse("Check the prices.");
+	}
+	if b.rate_milli.is_some_and(|r| !(1..=100_000_000).contains(&r)) {
+		return refuse("Write how many kyat you paid for one baht.");
+	}
+	Ok(())
+}
+
+/// The item a purchase belongs to, made if it is new, with its new price and code.
+fn item_of(work: &Connection, b: &Bought) -> Result<i64> {
+	let name = b.name.trim();
+	let item = work.query_row(
+		"INSERT INTO item (name, size, colour, price, price_thb) VALUES (?, ?, ?, 0, ?)
+		 ON CONFLICT DO UPDATE SET price_thb = excluded.price_thb RETURNING id",
+		params![name, b.size.trim(), b.colour.trim(), b.price],
+		|r| r.get(0),
+	)?;
+	share_code(work, name, b.code.trim())?;
+	Ok(item)
 }
 
 /// The item name a code stands for.
@@ -132,7 +142,8 @@ pub fn share_code(conn: &Connection, name: &str, code: &str) -> Result<()> {
 	}
 	conn.execute(
 		"UPDATE item SET code = iif(?2 != '', ?2,
-			(SELECT coalesce(max(code), '') FROM item WHERE name = ?1)) WHERE name = ?1",
+			(SELECT coalesce(max(code), '') FROM item WHERE name = ?1))
+		 WHERE name = ?1",
 		params![name, code],
 	)?;
 	Ok(())
@@ -155,10 +166,7 @@ pub fn rename(conn: &mut Connection, item: i64, name: &str, code: &str) -> Resul
 	if taken {
 		return refuse(format!("There is already an item called {name}."));
 	}
-	work.execute(
-		"UPDATE item SET name = ?, code = '' WHERE name = ?",
-		[name, &old],
-	)?;
+	work.execute("UPDATE item SET name = ?, code = '' WHERE name = ?", [name, &old])?;
 	share_code(&work, name, code)?;
 	Ok(work.commit()?)
 }
@@ -186,9 +194,7 @@ pub fn undo_stock_in(conn: &mut Connection, batch: i64) -> Result<()> {
 
 pub fn free(conn: &Connection, item: i64) -> Result<i64> {
 	let sql = format!("SELECT {FREE} FROM item i WHERE i.id = ?");
-	Ok(conn.query_row(&sql, [item], |r| r.get(0))
-		.optional()?
-		.unwrap_or(0))
+	Ok(conn.query_row(&sql, [item], |r| r.get(0)).optional()?.unwrap_or(0))
 }
 
 /// What pieces cost, in kyat and in hundredths of a baht if a rate is known.
@@ -199,10 +205,7 @@ pub struct Cost {
 }
 
 impl Cost {
-	const NOTHING: Cost = Cost {
-		kyat: 0,
-		baht: Some(0),
-	};
+	const NOTHING: Cost = Cost { kyat: 0, baht: Some(0) };
 
 	fn part(self, pieces: i64, of: i64) -> Cost {
 		Cost {
@@ -227,10 +230,7 @@ pub fn take(conn: &Connection, item: i64, qty: i64, line: Option<i64>) -> Result
 			 WHERE item_id = ? AND remaining > 0 ORDER BY id",
 		)?;
 		let rows = found.query_map([item], |r| {
-			let value = Cost {
-				kyat: r.get(2)?,
-				baht: r.get(3)?,
-			};
+			let value = Cost { kyat: r.get(2)?, baht: r.get(3)? };
 			Ok((r.get(0)?, r.get(1)?, value))
 		})?;
 		rows.collect::<rusqlite::Result<Vec<(i64, i64, Cost)>>>()?
@@ -243,12 +243,14 @@ pub fn take(conn: &Connection, item: i64, qty: i64, line: Option<i64>) -> Result
 		}
 		let part = value.part(now, remaining);
 		conn.execute(
-			"UPDATE batch SET remaining = remaining - ?, value = value - ?, value_thb = value_thb - ?
+			"UPDATE batch SET remaining = remaining - ?, value = value - ?,
+				value_thb = value_thb - ?
 			 WHERE id = ?",
 			params![now, part.kyat, part.baht, batch],
 		)?;
 		conn.execute(
-			"INSERT INTO taken (batch_id, line_id, qty, cost, cost_thb) VALUES (?, ?, ?, ?, ?)",
+			"INSERT INTO taken (batch_id, line_id, qty, cost, cost_thb)
+			 VALUES (?, ?, ?, ?, ?)",
 			params![batch, line, now, part.kyat, part.baht],
 		)?;
 		wanted -= now;
@@ -264,14 +266,12 @@ pub fn take(conn: &Connection, item: i64, qty: i64, line: Option<i64>) -> Result
 pub fn put_back(conn: &Connection, line: i64, qty: i64) -> Result<Cost> {
 	let taken = {
 		let mut found = conn.prepare(
-			"SELECT id, batch_id, qty - back_qty, cost - back_cost, cost_thb - back_thb FROM taken
+			"SELECT id, batch_id, qty - back_qty, cost - back_cost, cost_thb - back_thb
+			 FROM taken
 			 WHERE line_id = ? AND back_qty < qty ORDER BY id DESC",
 		)?;
 		let rows = found.query_map([line], |r| {
-			let cost = Cost {
-				kyat: r.get(3)?,
-				baht: r.get(4)?,
-			};
+			let cost = Cost { kyat: r.get(3)?, baht: r.get(4)? };
 			Ok((r.get(0)?, r.get(1)?, r.get(2)?, cost))
 		})?;
 		rows.collect::<rusqlite::Result<Vec<(i64, i64, i64, Cost)>>>()?
@@ -289,7 +289,8 @@ pub fn put_back(conn: &Connection, line: i64, qty: i64) -> Result<Cost> {
 			params![now, part.kyat, part.baht, id],
 		)?;
 		conn.execute(
-			"UPDATE batch SET remaining = remaining + ?, value = value + ?, value_thb = value_thb + ?
+			"UPDATE batch SET remaining = remaining + ?, value = value + ?,
+				value_thb = value_thb + ?
 			 WHERE id = ?",
 			params![now, part.kyat, part.baht, batch],
 		)?;
@@ -309,7 +310,8 @@ pub fn write_off(conn: &mut Connection, item: i64, qty: i64, reason: &str) -> Re
 		work.query_row("SELECT coalesce(max(id), 0) FROM taken", [], |r| r.get(0))?;
 	let cost = take(&work, item, qty, None)?;
 	work.execute(
-		"INSERT INTO write_off (item_id, qty, reason, cost, cost_thb) VALUES (?, ?, ?, ?, ?)",
+		"INSERT INTO write_off (item_id, qty, reason, cost, cost_thb)
+		 VALUES (?, ?, ?, ?, ?)",
 		params![item, qty, reason, cost.kyat, cost.baht],
 	)?;
 	work.execute(
@@ -362,9 +364,12 @@ pub fn set_rate(conn: &Connection, buy_milli: i64, sell_milli: Option<i64>) -> R
 pub fn rate(conn: &Connection) -> Result<Value> {
 	json_of(
 		conn,
-		"SELECT coalesce((SELECT json_object('at', at, 'buy_milli', buy_milli, 'sell_milli', sell_milli,
-			'before', (SELECT json_object('at', b.at, 'buy_milli', b.buy_milli, 'sell_milli', b.sell_milli) FROM rate b
-				WHERE date(b.at, 'unixepoch', 'localtime') < date(r.at, 'unixepoch', 'localtime') ORDER BY b.id DESC LIMIT 1))
+		"SELECT coalesce((SELECT json_object('at', at, 'buy_milli', buy_milli,
+			'sell_milli', sell_milli, 'before', (SELECT json_object('at', b.at,
+				'buy_milli', b.buy_milli, 'sell_milli', b.sell_milli) FROM rate b
+				WHERE date(b.at, 'unixepoch', 'localtime')
+					< date(r.at, 'unixepoch', 'localtime')
+				ORDER BY b.id DESC LIMIT 1))
 		 FROM rate r ORDER BY id DESC LIMIT 1), 'null')",
 		&[],
 	)
@@ -372,40 +377,49 @@ pub fn rate(conn: &Connection) -> Result<Value> {
 
 /// What the order phone may see: no costs.
 pub fn for_sale(conn: &Connection) -> Result<Value> {
-	let sql = format!(
-		"SELECT json_group_array(json_object('id', id, 'code', code, 'name', name, 'size', size,
-			'colour', colour, 'price', price_thb, 'free', free)) FROM (
-		 SELECT i.*, {FREE} free FROM item i WHERE free > 0 AND price_thb IS NOT NULL ORDER BY i.name, i.id)"
-	);
+	let sql =
+		format!("SELECT json_group_array(json_object('id', id, 'code', code, 'name', name,
+			'size', size, 'colour', colour, 'price', price_thb, 'free', free)) FROM (
+		 SELECT i.*, {FREE} free FROM item i
+		 WHERE free > 0 AND price_thb IS NOT NULL ORDER BY i.name, i.id)");
 	json_of(conn, &sql, &[])
 }
 
-/// Everything about the stock, for the main screen. `again` is what one piece of the last
-/// purchase would cost now, in hundredths of a baht; null without a rate. Kyat are bought by
-/// selling baht, so that rate counts if it was written. `no_cost` counts purchases
-/// whose cost nobody wrote yet. `old_price` is a price in kyat from
-/// before 0.7.0, for an item without a price in baht.
+/// What one piece of the last purchase would cost now, in hundredths of a baht; null without
+/// a rate. Kyat are bought by selling baht, so that rate counts if it was written.
+const AGAIN: &str = "(SELECT CAST(round((
+		iif(n.currency = 'THB', n.goods_cents, n.goods_cents * 1000.0 / t.milli)
+		+ iif(n.extra = 0, 0, n.extra * 100000.0 / t.milli)) / n.qty) AS INTEGER)
+	 FROM batch n LEFT JOIN (SELECT coalesce(sell_milli, buy_milli) milli FROM rate
+		ORDER BY id DESC LIMIT 1) t
+	 WHERE n.id = (SELECT max(id) FROM batch WHERE item_id = i.id AND cost_state != 1))";
+
+/// The last purchases of an item; those without a cost first.
+const BATCHES: &str = "(SELECT json_group_array(json_object('id', id, 'at', at,
+		'cost_state', cost_state, 'qty', qty, 'remaining', remaining,
+		'currency', currency, 'goods_cents', goods_cents, 'rate_milli', rate_milli,
+		'baht_milli', baht_milli, 'extra', extra, 'total', total, 'total_thb', total_thb))
+	 FROM (SELECT * FROM batch WHERE item_id = i.id
+		ORDER BY cost_state = 1 DESC, id DESC LIMIT 10))";
+
+/// Everything about the stock, for the main screen. `no_cost` counts purchases whose cost
+/// nobody wrote yet. `old_price` is a price in kyat from before 0.7.0, for an item without a
+/// price in baht.
 pub fn list(conn: &Connection) -> Result<Value> {
-	let sql = format!(
-		"WITH today AS (SELECT coalesce(sell_milli, buy_milli) milli FROM rate ORDER BY id DESC LIMIT 1),
-		 newest AS (SELECT * FROM batch WHERE id IN (SELECT max(id) FROM batch WHERE cost_state != 1 GROUP BY item_id))
-		 SELECT json_group_array(json_object('id', id, 'code', code, 'name', name, 'size', size, 'colour', colour,
-			'price', price_thb, 'old_price', iif(price_thb IS NULL, price, NULL), 'free', free, 'pieces', pieces, 'value', value, 'value_thb', value_thb, 'again', again, 'no_cost', no_cost,
-			'batches', json(batches))) FROM (
-		 SELECT i.id, i.code, i.name, i.size, i.colour, i.price, i.price_thb, {FREE} free,
+	let sql =
+		format!("SELECT json_group_array(json_object('id', id, 'code', code, 'name', name,
+			'size', size, 'colour', colour, 'price', price_thb,
+			'old_price', iif(price_thb IS NULL, price, NULL), 'free', free,
+			'pieces', pieces, 'value', value, 'value_thb', value_thb, 'again', again,
+			'no_cost', no_cost, 'batches', json(batches))) FROM (
+		 SELECT i.*, {FREE} free, {AGAIN} again, {BATCHES} batches,
 			(SELECT coalesce(sum(remaining), 0) FROM batch WHERE item_id = i.id) pieces,
 			(SELECT coalesce(sum(value), 0) FROM batch WHERE item_id = i.id) value,
 			(SELECT iif(count(*) = count(value_thb), sum(value_thb), NULL) FROM batch
 			 WHERE item_id = i.id AND remaining > 0) value_thb,
-			(SELECT CAST(round((iif(n.currency = 'THB', n.goods_cents, n.goods_cents * 1000.0 / (SELECT milli FROM today))
-				+ iif(n.extra = 0, 0, n.extra * 100000.0 / (SELECT milli FROM today))) / n.qty) AS INTEGER) FROM newest n WHERE n.item_id = i.id) again,
-			(SELECT count(*) FROM batch WHERE item_id = i.id AND cost_state = 1) no_cost,
-			(SELECT json_group_array(json_object('id', id, 'at', at, 'cost_state', cost_state, 'qty', qty, 'remaining', remaining,
-				'currency', currency, 'goods_cents', goods_cents, 'rate_milli', rate_milli, 'baht_milli', baht_milli,
-				'extra', extra, 'total', total, 'total_thb', total_thb)) FROM
-				(SELECT * FROM batch WHERE item_id = i.id ORDER BY cost_state = 1 DESC, id DESC LIMIT 10)) batches
+			(SELECT count(*) FROM batch
+			 WHERE item_id = i.id AND cost_state = 1) no_cost
 		 FROM item i WHERE EXISTS (SELECT 1 FROM batch WHERE item_id = i.id)
-		 ORDER BY i.name, i.id)"
-	);
+		 ORDER BY i.name, i.id)");
 	json_of(conn, &sql, &[])
 }

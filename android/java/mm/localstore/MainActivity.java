@@ -12,6 +12,8 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
 import android.provider.Settings;
+import android.text.TextUtils;
+import android.util.Log;
 import android.webkit.JavascriptInterface;
 import android.webkit.ValueCallback;
 import android.webkit.WebChromeClient;
@@ -35,6 +37,8 @@ import org.json.JSONObject;
 public class MainActivity extends Activity {
 	private static final String STORE = "http://localhost:" + StoreService.PORT;
 	private static final String PAGE = STORE + "/main";
+	private static final String TAG = "LocalStore";
+	private static final String NO_CHOOSER = "This device has no file chooser.";
 	private final Handler later = new Handler(Looper.getMainLooper());
 	private WebView web;
 	private int tries;
@@ -42,40 +46,42 @@ public class MainActivity extends Activity {
 	/** Waits for the file the person chooses; Android allows only one question at a time. */
 	private ValueCallback<Uri[]> chosen;
 
-	@SuppressLint({"SetJavaScriptEnabled", "BatteryLife"})
 	@Override
 	protected void onCreate(Bundle saved) {
 		super.onCreate(saved);
 		StoreService.start(this);
 		web = new WebView(this);
+		prepare(web);
+		setContentView(web);
+		web.loadUrl(PAGE);
+		if (Build.VERSION.SDK_INT >= 33) {
+			requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, 1);
+		}
+		askToStayAwake();
+	}
+
+	@SuppressLint("SetJavaScriptEnabled")
+	private void prepare(WebView web) {
 		web.getSettings().setJavaScriptEnabled(true);
 		web.getSettings().setDomStorageEnabled(true);
 		web.setWebViewClient(new WebViewClient() {
 			@Override
-			public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+			public void onReceivedError(
+					WebView view, WebResourceRequest request, WebResourceError error) {
 				if (request.isForMainFrame()) waitForProgram();
 			}
 
 			@Override
-			public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-				return !request.getUrl().toString().startsWith("http://localhost:" + StoreService.PORT + "/");
+			public boolean shouldOverrideUrlLoading(
+					WebView view, WebResourceRequest request) {
+				return !request.getUrl().toString().startsWith(STORE + "/");
 			}
 		});
 		web.setWebChromeClient(new WebChromeClient() {
 			@Override
-			public boolean onShowFileChooser(WebView view, ValueCallback<Uri[]> answer, FileChooserParams params) {
-				if (chosen != null) chosen.onReceiveValue(null);
-				chosen = answer;
-				// Every kind of file: many phones do not know that a .csv file is a table.
-				Intent ask = new Intent(Intent.ACTION_GET_CONTENT).addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
-				try {
-					startActivityForResult(ask, CHOOSE_FILE);
-				} catch (ActivityNotFoundException e) {
-					android.util.Log.w("LocalStore", e);
-					chosen = null;
-					return false;
-				}
-				return true;
+			public boolean onShowFileChooser(
+					WebView view, ValueCallback<Uri[]> answer, FileChooserParams params) {
+				return askForFile(answer);
 			}
 		});
 		// Only the store's own pages are ever shown here, so only they can call this.
@@ -85,23 +91,45 @@ public class MainActivity extends Activity {
 				runOnUiThread(MainActivity.this::askWhereToSave);
 			}
 		}, "LocalStoreApp");
-		setContentView(web);
-		web.loadUrl(PAGE);
-		if (Build.VERSION.SDK_INT >= 33) requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, 1);
-		if (!getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(getPackageName())) {
-			try {
-				startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
-					Uri.parse("package:" + getPackageName())));
-			} catch (ActivityNotFoundException e) {
-				android.util.Log.w("LocalStore", e);
-			}
+	}
+
+	/** Lets the person choose a file for the page. */
+	private boolean askForFile(ValueCallback<Uri[]> answer) {
+		if (chosen != null) chosen.onReceiveValue(null);
+		chosen = answer;
+		// Every kind of file: many phones do not know that a .csv file is a table.
+		Intent ask = new Intent(Intent.ACTION_GET_CONTENT)
+			.addCategory(Intent.CATEGORY_OPENABLE).setType("*/*");
+		try {
+			startActivityForResult(ask, CHOOSE_FILE);
+			return true;
+		} catch (ActivityNotFoundException e) {
+			Log.w(TAG, e);
+			chosen = null;
+			String text = JSONObject.quote(NO_CHOOSER);
+			web.evaluateJavascript("toast(said(" + text + "))", null);
+			return false;
+		}
+	}
+
+	/** Without this Android puts the store to sleep, and orders do not arrive. */
+	@SuppressLint("BatteryLife")
+	private void askToStayAwake() {
+		PowerManager power = getSystemService(PowerManager.class);
+		if (power.isIgnoringBatteryOptimizations(getPackageName())) return;
+		try {
+			startActivity(new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+				Uri.parse("package:" + getPackageName())));
+		} catch (ActivityNotFoundException e) {
+			// Nothing to ask with on this device; Set-up shows whether it sleeps.
+			Log.w(TAG, e);
 		}
 	}
 
 	@Override
 	protected void onActivityResult(int request, int result, Intent data) {
-		if (request == SAVE_BACKUP && result == RESULT_OK && data != null && data.getData() != null) {
-			Uri file = data.getData();
+		Uri file = result == RESULT_OK && data != null ? data.getData() : null;
+		if (request == SAVE_BACKUP && file != null) {
 			new Thread(() -> writeBackup(file), "backup").start();
 		}
 		if (request != CHOOSE_FILE || chosen == null) return;
@@ -113,12 +141,14 @@ public class MainActivity extends Activity {
 	/** Android shows the folders, the SD card and Google Drive to choose from. */
 	private void askWhereToSave() {
 		String day = new SimpleDateFormat("yyyy-MM-dd-HHmm", Locale.ROOT).format(new Date());
-		Intent ask = new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE)
-			.setType("application/octet-stream").putExtra(Intent.EXTRA_TITLE, "local-store-" + day + ".backup");
+		Intent ask = new Intent(Intent.ACTION_CREATE_DOCUMENT)
+			.addCategory(Intent.CATEGORY_OPENABLE)
+			.setType("application/octet-stream")
+			.putExtra(Intent.EXTRA_TITLE, "local-store-" + day + ".backup");
 		try {
 			startActivityForResult(ask, SAVE_BACKUP);
 		} catch (ActivityNotFoundException e) {
-			tellPage("This device has no file chooser.");
+			tellPage(NO_CHOOSER);
 		}
 	}
 
@@ -132,11 +162,13 @@ public class MainActivity extends Activity {
 				out.write(backup);
 			}
 			try (InputStream in = getContentResolver().openInputStream(file)) {
-				if (in == null || !Arrays.equals(readAll(in), backup)) throw new IOException("the written file is not complete");
+				if (in == null || !Arrays.equals(readAll(in), backup)) {
+					throw new IOException("the written file is not complete");
+				}
 			}
 			ask("/api/backup/saved", "{}");
 		} catch (IOException | RuntimeException e) {
-			android.util.Log.w("LocalStore", e);
+			Log.w(TAG, e);
 			problem = e.getMessage() == null ? e.toString() : e.getMessage();
 		}
 		String said = problem;
@@ -144,7 +176,9 @@ public class MainActivity extends Activity {
 	}
 
 	private void tellPage(String problem) {
-		if (!isDestroyed()) web.evaluateJavascript("window.backupDone && backupDone(" + JSONObject.quote(problem) + ")", null);
+		if (isDestroyed()) return;
+		String call = "backupDone(" + JSONObject.quote(problem) + ")";
+		web.evaluateJavascript("window.backupDone && " + call, null);
 	}
 
 	/** Asks the store program; with a body it is a change. */
@@ -161,7 +195,8 @@ public class MainActivity extends Activity {
 					out.write(body.getBytes("UTF-8"));
 				}
 			}
-			if (line.getResponseCode() != 200) throw new IOException("the store answered " + line.getResponseCode());
+			int code = line.getResponseCode();
+			if (code != 200) throw new IOException("the store answered " + code);
 			try (InputStream in = line.getInputStream()) {
 				return readAll(in);
 			}
@@ -181,8 +216,10 @@ public class MainActivity extends Activity {
 	private void waitForProgram() {
 		tries++;
 		String why = tries > 5 ? StoreService.trouble : "";
-		String page = "<meta name=viewport content='width=device-width'><body style='font:18px sans-serif;padding:24px'>"
-			+ "<p>" + getString(R.string.starting) + "</p><pre style='white-space:pre-wrap'>" + android.text.TextUtils.htmlEncode(why) + "</pre>";
+		String page = "<meta name=viewport content='width=device-width'>"
+			+ "<body style='font:18px sans-serif;padding:24px'>"
+			+ "<p>" + getString(R.string.starting) + "</p><pre style='white-space:pre-wrap'>"
+			+ TextUtils.htmlEncode(why) + "</pre>";
 		web.loadDataWithBaseURL(null, page, "text/html", "utf-8", null);
 		later.postDelayed(() -> web.loadUrl(PAGE), 1000);
 	}

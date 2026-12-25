@@ -30,6 +30,23 @@ const MOST_BYTES: usize = 5 * 1024 * 1024;
 /// The largest backup accepted: many years of sales.
 const MOST_BACKUP: usize = 200 * 1024 * 1024;
 
+/// The scripts of both pages; none of them holds a secret.
+const SCRIPTS: [(&str, &str); 13] = [
+	("/words.js", include_str!("../web/words.js")),
+	("/common.js", include_str!("../web/common.js")),
+	("/order.js", include_str!("../web/order.js")),
+	("/dialog.js", include_str!("../web/dialog.js")),
+	("/payment.js", include_str!("../web/payment.js")),
+	("/stock.js", include_str!("../web/stock.js")),
+	("/buy.js", include_str!("../web/buy.js")),
+	("/item.js", include_str!("../web/item.js")),
+	("/import.js", include_str!("../web/import.js")),
+	("/backup.js", include_str!("../web/backup.js")),
+	("/money.js", include_str!("../web/money.js")),
+	("/rate.js", include_str!("../web/rate.js")),
+	("/main.js", include_str!("../web/main.js")),
+];
+
 #[derive(Clone)]
 pub struct App {
 	pub conn: Arc<Mutex<Connection>>,
@@ -42,24 +59,18 @@ type Done = Result<Json<Value>>;
 impl App {
 	/// The connection, also after another request failed: SQLite has undone its work.
 	pub fn db(&self) -> MutexGuard<'_, Connection> {
-		self.conn
-			.lock()
-			.unwrap_or_else(|broken| broken.into_inner())
+		self.conn.lock().unwrap_or_else(|broken| broken.into_inner())
 	}
 }
 
 pub fn now() -> i64 {
-	SystemTime::now()
-		.duration_since(UNIX_EPOCH)
-		.map_or(0, |d| d.as_secs() as i64)
+	SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
 }
 
+/// Every address: the pages for all, `main` for this device alone, `phone` with the code.
 pub fn router(app: App) -> Router {
 	let main = Router::new()
-		.route(
-			"/main",
-			get(|| async { Html(include_str!("../web/main.html")) }),
-		)
+		.route("/main", get(|| async { Html(include_str!("../web/main.html")) }))
 		.route(
 			"/api/restore/file",
 			post(check_file).layer(DefaultBodyLimit::max(MOST_BACKUP)),
@@ -80,10 +91,7 @@ pub fn router(app: App) -> Router {
 			"/api/import/preview",
 			post(preview_import).layer(DefaultBodyLimit::max(MOST_BYTES)),
 		)
-		.route(
-			"/api/import",
-			post(save_import).layer(DefaultBodyLimit::max(MOST_BYTES)),
-		)
+		.route("/api/import", post(save_import).layer(DefaultBodyLimit::max(MOST_BYTES)))
 		.route("/api/batch/{id}/remove", post(undo_stock_in))
 		.route("/api/batch/{id}/cost", post(set_cost))
 		.route("/api/item/{id}/name", post(rename))
@@ -98,52 +106,24 @@ pub fn router(app: App) -> Router {
 	let phone = Router::new()
 		.route("/api/items", get(items))
 		.route("/api/order", post(order))
-		.route(
-			"/api/phone-backup",
-			get(phone_backup).post(phone_backup_saved),
-		)
+		.route("/api/phone-backup", get(phone_backup).post(phone_backup_saved))
 		.route("/api/phone-backup/state", get(phone_backup_state))
 		.route("/api/missed", post(missed))
 		.route_layer(middleware::from_fn_with_state(app.clone(), only_joined));
+	let scripts = SCRIPTS.iter().fold(Router::new(), |all, &(name, text)| {
+		all.route(name, get(move || file("text/javascript; charset=utf-8", text)))
+	});
 	Router::new()
-		.route(
-			"/",
-			get(|| async { Html(include_str!("../web/order.html")) }),
-		)
-		.route(
-			"/style.css",
-			get(|| file("text/css", include_str!("../web/style.css"))),
-		)
-		.route(
-			"/words.js",
-			get(|| {
-				file(
-					"text/javascript; charset=utf-8",
-					include_str!("../web/words.js"),
-				)
-			}),
-		)
-		.route(
-			"/common.js",
-			get(|| file("text/javascript", include_str!("../web/common.js"))),
-		)
-		.route(
-			"/main.js",
-			get(|| file("text/javascript", include_str!("../web/main.js"))),
-		)
+		.route("/", get(|| async { Html(include_str!("../web/order.html")) }))
+		.route("/style.css", get(|| file("text/css", include_str!("../web/style.css"))))
+		.merge(scripts)
 		.merge(main)
 		.merge(phone)
 		.with_state(app)
 }
 
 async fn file(kind: &'static str, text: &'static str) -> impl IntoResponse {
-	(
-		[
-			(header::CONTENT_TYPE, kind),
-			(header::CACHE_CONTROL, "no-cache"),
-		],
-		text,
-	)
+	([(header::CONTENT_TYPE, kind), (header::CACHE_CONTROL, "no-cache")], text)
 }
 
 /// The main device itself, by a local name: another website cannot pretend to be it.
@@ -153,10 +133,7 @@ async fn only_main(
 	request: Request,
 	next: Next,
 ) -> Response {
-	let host = headers
-		.get(header::HOST)
-		.and_then(|h| h.to_str().ok())
-		.unwrap_or("");
+	let host = headers.get(header::HOST).and_then(|h| h.to_str().ok()).unwrap_or("");
 	let name = host.rsplit_once(':').map_or(host, |(name, _)| name);
 	let own_page = headers
 		.get(header::ORIGIN)
@@ -186,7 +163,7 @@ async fn only_joined(
 
 async fn overview(State(app): State<App>) -> Done {
 	let conn = app.db();
-	let code = db::setting(&conn, "code")?.unwrap_or_default();
+	let code = db::setting(&conn, "code")?.ok_or(rusqlite::Error::QueryReturnedNoRows)?;
 	let mut all = json!({
 		"now": now(), "sales": sales::list(&conn)?, "rate": stock::rate(&conn)?,
 		"health": db::health(&conn)?, "backup": backup::state(&conn)?, "code": code,
@@ -277,7 +254,7 @@ async fn remove_expense(State(app): State<App>, Path(id): Path<i64>) -> Done {
 }
 
 async fn copies(State(app): State<App>) -> Done {
-	Ok(Json(json!(backup::copies(&app.folder))))
+	Ok(Json(json!(backup::copies(&app.folder)?)))
 }
 
 /// The body is the password as JSON, a line break, and the backup file.
@@ -288,11 +265,7 @@ async fn check_file(State(app): State<App>, body: Bytes) -> Done {
 	let Ok(password) = serde_json::from_slice::<String>(&body[..end]) else {
 		return refuse("Write the password again.");
 	};
-	Ok(Json(backup::check_file(
-		&app.folder,
-		&body[end + 1..],
-		&password,
-	)?))
+	Ok(Json(backup::check_file(&app.folder, &body[end + 1..], &password)?))
 }
 
 #[derive(Deserialize)]

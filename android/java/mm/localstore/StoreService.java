@@ -18,9 +18,11 @@ import java.io.IOException;
 import java.net.Inet4Address;
 import java.net.InetAddress;
 import java.net.NetworkInterface;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.StandardCopyOption;
 import java.util.Collections;
+import java.util.Locale;
 import java.util.TimeZone;
 
 /** Keeps the store program running, also with the screen off. */
@@ -50,9 +52,12 @@ public class StoreService extends Service {
 			stopSelf();
 			return START_NOT_STICKY;
 		}
-		if (Build.VERSION.SDK_INT >= 29)
-			startForeground(1, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
-		else startForeground(1, notification());
+		if (Build.VERSION.SDK_INT >= 29) {
+			startForeground(1, notification(),
+				ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE);
+		} else {
+			startForeground(1, notification());
+		}
 		if (!wanted) begin();
 		return START_STICKY;
 	}
@@ -60,18 +65,22 @@ public class StoreService extends Service {
 	private Notification notification() {
 		NotificationManager manager = getSystemService(NotificationManager.class);
 		manager.createNotificationChannel(
-			new NotificationChannel("store", getString(R.string.open), NotificationManager.IMPORTANCE_LOW));
+			new NotificationChannel("store", getString(R.string.open),
+				NotificationManager.IMPORTANCE_LOW));
 		PendingIntent open = PendingIntent.getActivity(this, 0,
 			new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
 		PendingIntent stop = PendingIntent.getService(this, 1,
-			new Intent(this, StoreService.class).setAction(STOP), PendingIntent.FLAG_IMMUTABLE);
+			new Intent(this, StoreService.class).setAction(STOP),
+			PendingIntent.FLAG_IMMUTABLE);
+		Notification.Action end =
+			new Notification.Action.Builder(null, getString(R.string.stop), stop).build();
 		return new Notification.Builder(this, "store")
 			.setSmallIcon(R.drawable.note)
 			.setContentTitle(getString(R.string.running))
 			.setContentText(getString(R.string.can_send))
 			.setContentIntent(open)
 			.setOngoing(true)
-			.addAction(new Notification.Action.Builder(null, getString(R.string.stop), stop).build())
+			.addAction(end)
 			.build();
 	}
 
@@ -95,7 +104,8 @@ public class StoreService extends Service {
 			try {
 				ProcessBuilder builder = new ProcessBuilder(
 					getApplicationInfo().nativeLibraryDir + "/libstore.so",
-					"--folder", getFilesDir().getPath(), "--port", String.valueOf(PORT), "--with-parent");
+					"--folder", getFilesDir().getPath(),
+					"--port", String.valueOf(PORT), "--with-parent");
 				builder.environment().put("TZ", zone());
 				builder.redirectErrorStream(true).redirectOutput(log);
 				Process started = builder.start();
@@ -104,7 +114,9 @@ public class StoreService extends Service {
 					if (!wanted) started.destroy();
 				}
 				int code = started.waitFor();
-				trouble = "It ended with code " + code + ".\n" + new String(Files.readAllBytes(log.toPath()));
+				byte[] said = Files.readAllBytes(log.toPath());
+				trouble = "It ended with code " + code + ".\n"
+					+ new String(said, StandardCharsets.UTF_8);
 			} catch (IOException | InterruptedException e) {
 				trouble = String.valueOf(e);
 			}
@@ -117,19 +129,22 @@ public class StoreService extends Service {
 	private static String zone() {
 		int minutes = TimeZone.getDefault().getOffset(System.currentTimeMillis()) / 60000;
 		int size = Math.abs(minutes);
-		return String.format(java.util.Locale.ROOT, "LOC%s%02d:%02d", minutes >= 0 ? "-" : "+", size / 60, size % 60);
+		String sign = minutes >= 0 ? "-" : "+";
+		return String.format(Locale.ROOT, "LOC%s%02d:%02d", sign, size / 60, size % 60);
 	}
 
 	/** Writes this device's Wi-Fi address where the program reads it. */
 	private void keepAddress() {
-		File file = new File(getFilesDir(), "address"), fresh = new File(getFilesDir(), "address.new");
+		File file = new File(getFilesDir(), "address");
+		File fresh = new File(getFilesDir(), "address.new");
 		String last = null;
 		while (wanted) {
 			try {
 				String now = address();
 				if (!now.equals(last)) {
-					Files.write(fresh.toPath(), now.getBytes());
-					Files.move(fresh.toPath(), file.toPath(), StandardCopyOption.REPLACE_EXISTING);
+					Files.write(fresh.toPath(), now.getBytes(StandardCharsets.UTF_8));
+					Files.move(fresh.toPath(), file.toPath(),
+						StandardCopyOption.REPLACE_EXISTING);
 					last = now;
 				}
 			} catch (IOException e) {
@@ -145,7 +160,8 @@ public class StoreService extends Service {
 		for (NetworkInterface net : Collections.list(NetworkInterface.getNetworkInterfaces())) {
 			String name = net.getName();
 			// Mobile data and VPN addresses cannot be reached by the order phone.
-			if (!net.isUp() || net.isLoopback() || name.matches("(rmnet|ccmni|tun|ppp|dummy|v4-).*")) continue;
+			if (!net.isUp() || net.isLoopback()) continue;
+			if (name.matches("(rmnet|ccmni|tun|ppp|dummy|v4-).*")) continue;
 			for (InetAddress a : Collections.list(net.getInetAddresses())) {
 				if (!(a instanceof Inet4Address) || !a.isSiteLocalAddress()) continue;
 				if (name.matches("(wlan|swlan|ap|softap).*")) return a.getHostAddress();

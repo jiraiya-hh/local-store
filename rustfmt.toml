@@ -1,3 +1,6 @@
+# The layout of Epi Info Sieben: the kernel's own settings for Rust, with 8-wide tabs.
+edition = "2021"
+newline_style = "Unix"
+use_small_heuristics = "Max"
 hard_tabs = true
 tab_spaces = 8
-max_width = 100
