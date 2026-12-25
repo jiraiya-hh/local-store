@@ -24,6 +24,8 @@ try {
 	for (const [name, width, height] of [["phone", 390, 780], ["small", 340, 700], ["wide", 1200, 900]]) {
 		const tab = await open(url, width, height, { folder, pictures });
 		await wait(300);
+		await tab.picture(`${name}-top.png`);
+		await tab.run(`document.documentElement.style.scrollBehavior = "auto"; document.getElementById("manual").scrollIntoView()`);
 		await tab.picture(`${name}-map.png`);
 		if (width < 860) { await tab.tap("၂"); await tab.tap("၃"); await tab.picture(`${name}-open.png`); }
 		for (const id of [...page.matchAll(/<article id="(\w+)"/g)].map((m) => m[1])) {

@@ -27,7 +27,7 @@ function drawLines() {
 		}
 	}
 	// On a phone one trunk runs down to the last branch.
-	if (!wide.matches) lines.unshift(`<path d="M24 ${middle.bottom}V${box(branches.at(-1).querySelector("button")).y - 16}" stroke="#17203a"/>`);
+	if (!wide.matches) lines.unshift(`<path d="M24 ${middle.bottom}V${box(branches.at(-1).querySelector("button")).y - 16}" stroke="#2a1012"/>`);
 	svg.innerHTML = lines.join("");
 }
 
@@ -58,7 +58,10 @@ function show() {
 	drawLines();
 	if (at >= 0) { topics[at].scrollIntoView(); topics[at].querySelector("h2").focus({ preventScroll: true }); }
 }
-addEventListener("hashchange", () => { if (location.hash !== "#map") show(); });
+addEventListener("hashchange", () => {
+	// Another part of the page: the open topic stays, only its buttons go.
+	if (topics.some((t) => "#" + t.id === location.hash)) show(); else document.getElementById("move").hidden = true;
+});
 addEventListener("resize", drawLines);
 document.fonts?.ready.then(drawLines);
 show();
