@@ -36,3 +36,5 @@ them no update can be installed over the app; people would have to remove it and
 ## Licence
 
 MIT, see [LICENSE](LICENSE). Free to use, change and share.
+
+Made by [Hein Htet Linn Nyan](https://www.linkedin.com/in/hein-htet-linn-nyan).
