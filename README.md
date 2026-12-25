@@ -33,3 +33,7 @@ plain web page without any outside parts. After a change of the screens, take th
 Tools are in `~/.local/share/android-open-tools`. The signing key and its password are in
 `~/.local/share/local-store-key` and exist only there: copy that folder to a safe disk. Without
 them no update can be installed over the app; people would have to remove it and bring back a backup.
+
+## Licence
+
+MIT, see [LICENSE](LICENSE). Free to use, change and share.
