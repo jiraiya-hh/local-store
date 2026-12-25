@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="my"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Local Store အသုံးပြုနည်း</title>
+<meta name="description" content="ဆိုင်ငယ်များအတွက် Local Store app ကို မြေပုံဖြင့် အဆင့်ဆင့် ပြထားသော လမ်းညွှန်">
+<link rel="icon" href="data:,"><link rel="stylesheet" href="style.css"></head>
+<body>
+<header><h1>Local Store အသုံးပြုနည်း</h1><p>သိလိုသည့် အကွက်ကို နှိပ်ရန်။ ၁ မှ ၅ အထိသည် နေ့စဉ် လုပ်ရန် အစဉ်။</p></header>
+<nav id="map" aria-label="မြေပုံ"><svg aria-hidden="true"></svg>
+<p id="root">ဆိုင်</p>
+<ul>
+<li class="branch" style="--c:#5b6580"><button aria-expanded="true">စတင်ရန်</button><ul><li><a href="#install">App ထည့်ရန်</a></li><li><a href="#language">ဘာသာစကား ပြောင်းရန်</a></li><li><a href="#join">အော်ဒါယူမည့် ဖုန်း ချိတ်ရန်</a></li><li><a href="#awake">ပင်မစက် မအိပ်စေရန်</a></li></ul></li>
+<li class="branch" style="--c:#b3541e"><button aria-expanded="true"><i>၁</i>ဘတ်ဈေး</button><ul><li><a href="#rate">အခု ဘတ်ဈေး သိမ်းရန်</a></li></ul></li>
+<li class="branch" style="--c:#0b7a53"><button aria-expanded="true"><i>၂</i>ပစ္စည်း</button><ul><li><a href="#buy">ပစ္စည်း ထည့်ရန်</a></li><li><a href="#excel">Excel မှ ထည့်ရန်</a></li><li><a href="#item">ရောင်းဈေး၊ အမည် ပြောင်းရန်</a></li></ul></li>
+<li class="branch" style="--c:#2743b8"><button aria-expanded="true"><i>၃</i>အော်ဒါ</button><ul><li><a href="#order">အော်ဒါ ယူရန်</a></li><li><a href="#deliver">ပို့ပေးရမည့် အော်ဒါ</a></li><li><a href="#pay">ငွေယူရန်</a></li><li><a href="#return">ပြန်အပ်၊ လဲ၊ ပယ်ဖျက်</a></li></ul></li>
+<li class="branch" style="--c:#8a2f7d"><button aria-expanded="true"><i>၄</i>စာရင်း</button><ul><li><a href="#spend">ဆိုင်စားရိတ် ထည့်ရန်</a></li><li><a href="#lost">ပျက်စီး၊ ပျောက်ဆုံး</a></li><li><a href="#own">ကိုယ်တိုင်သုံး</a></li><li><a href="#gain">အမြတ် အရှုံး ကြည့်ရန်</a></li></ul></li>
+<li class="branch" style="--c:#a3202b"><button aria-expanded="true"><i>၅</i>မိတ္တူ</button><ul><li><a href="#backup">မိတ္တူ သိမ်းရန်</a></li><li><a href="#restore">မိတ္တူမှ ပြန်ယူရန်</a></li></ul></li>
+</ul></nav>
+<main id="steps">
+<article id="install" style="--c:#5b6580"><div><p class="of">စတင်ရန်</p><h2 tabindex="-1">App ထည့်ရန်</h2>
+<ol><li>ပင်မစက်အဖြစ် သုံးမည့် Android ဖုန်း သို့မဟုတ် tablet တစ်လုံး ရွေးရန်။</li><li>APK ဖိုင်ကို ထိုစက်ထဲ ကူးပြီး နှိပ်ရန်။</li><li>Android က ခွင့်ပြုချက် တောင်းလျှင် ခွင့်ပြုရန်။</li><li>App ဖွင့်ရန်။ အင်တာနက် မလို။</li></ol>
+<p class="note">စာရင်းအားလုံး ပင်မစက်ထဲတွင် ရှိသည်။ ဖုန်းတစ်လုံးတည်း ရှိလျှင်လည်း အားလုံး လုပ်နိုင်သည်။</p></div></article>
+<article id="language" style="--c:#5b6580"><div><p class="of">စတင်ရန်</p><h2 tabindex="-1">ဘာသာစကား ပြောင်းရန်</h2>
+<ol><li><b>ဆက်တင်</b> ကို နှိပ်ရန်။</li><li><b>ဘာသာစကား</b> အောက်ရှိ ခလုတ်ကို နှိပ်ရန်။</li></ol>
+<p class="note">စက်တစ်လုံးချင်း သီးသန့် ပြောင်းနိုင်သည်။</p></div>
+<img src="pictures/join.webp" width="780" height="1440" loading="lazy" alt="App ၏ “ဘာသာစကား ပြောင်းရန်” မျက်နှာပြင်"></article>
+<article id="join" style="--c:#5b6580"><div><p class="of">စတင်ရန်</p><h2 tabindex="-1">အော်ဒါယူမည့် ဖုန်း ချိတ်ရန်</h2>
+<ol><li>ဖုန်းနှစ်လုံးလုံး Wi-Fi တစ်ခုတည်း ချိတ်ရန်။ Wi-Fi မရှိလျှင် ဖုန်းတစ်လုံးမှ Hotspot ဖွင့်ရန်။</li><li>ပင်မစက်တွင် <b>ဆက်တင်</b> ကို နှိပ်ရန်။</li><li>ဒုတိယဖုန်း၏ ကင်မရာဖြင့် QR ပုံကို စကင်ဖတ်ရန်။</li><li>ပွင့်လာသော စာမျက်နှာတွင် <b>သင့်အမည်</b> ဖြည့်ရန်။</li></ol>
+<p class="note">ဒုတိယဖုန်းတွင် app ထည့်ရန် မလို။ ဝယ်ဈေးနှင့် အမြတ်ကို ထိုဖုန်းမှ မမြင်ရ။</p></div>
+<img src="pictures/join.webp" width="780" height="1440" loading="lazy" alt="App ၏ “အော်ဒါယူမည့် ဖုန်း ချိတ်ရန်” မျက်နှာပြင်"></article>
+<article id="awake" style="--c:#5b6580"><div><p class="of">စတင်ရန်</p><h2 tabindex="-1">ပင်မစက် မအိပ်စေရန်</h2>
+<ol><li>ဖုန်း Settings → Apps → Local Store → Battery တွင် “Unrestricted” ရွေးရန်။</li><li>နောက်နေ့ <b>ဆက်တင်</b> အောက်ဆုံးရှိ <b>ဒီစက် အမြဲ အလုပ်လုပ်နေသလား</b> ကို ကြည့်ရန်။</li></ol>
+<p class="note">“ရပ်သွားသည့်အကြိမ် - 0” ဖြစ်လျှင် ကောင်းသည်။ ဖုန်းအမျိုးအစားအလိုက် Settings အမည် ကွာနိုင်သည်။</p></div>
+<img src="pictures/backup.webp" width="780" height="1440" loading="lazy" alt="App ၏ “ပင်မစက် မအိပ်စေရန်” မျက်နှာပြင်"></article>
+<article id="rate" style="--c:#b3541e"><div><p class="of">ဘတ်ဈေး</p><h2 tabindex="-1">အခု ဘတ်ဈေး သိမ်းရန်</h2>
+<ol><li><b>ဘတ်ဈေး</b> ကို နှိပ်ရန်။</li><li><b>ကျပ်ရောင်း ဘတ်ဝယ်</b> တွင် ၁ ဘတ် ဘယ်နှစ်ကျပ်လဲ ဖြည့်ရန်။</li><li><b>ဘတ်ရောင်း ကျပ်ဝယ်</b> ဈေး ကွာလျှင် ဒုတိယအကွက်တွင် ဖြည့်ရန်။</li><li><b>သိမ်းရန်</b> ကို နှိပ်ရန်။</li></ol>
+<p class="note">ဈေးပြောင်းတိုင်း သိမ်းရန်။ အရင်ဝယ်ထားသော ပစ္စည်းများသည် ဝယ်ခဲ့တဲ့နေ့ဈေးအတိုင်း ရှိသည်။</p></div>
+<img src="pictures/rate.webp" width="780" height="1440" loading="lazy" alt="App ၏ “အခု ဘတ်ဈေး သိမ်းရန်” မျက်နှာပြင်"></article>
+<article id="buy" style="--c:#0b7a53"><div><p class="of">ပစ္စည်း</p><h2 tabindex="-1">ပစ္စည်း ထည့်ရန်</h2>
+<ol><li><b>ပစ္စည်း</b> → <b>ပစ္စည်း ထည့်ရန်</b> ကို နှိပ်ရန်။</li><li>ပစ္စည်းအမည်၊ ဆိုဒ်၊ အရောင်၊ အရေအတွက် ဖြည့်ရန်။ ကုဒ် မသုံးလျှင် အလွတ်ထားရန်။</li><li><b>ဝယ်ပေးရငွေ</b> ဖြည့်ပြီး <b>အားလုံးအတွက်</b> သို့မဟုတ် <b>၁ ထည်အတွက်</b> ရွေးရန်။</li><li>ဝယ်ခဲ့တဲ့နေ့က ဘတ်ဈေး ဖြည့်ရန်။</li><li>ရောင်းဈေးကို ဘတ်ဖြင့် ဖြည့်ရန်။</li><li>၁ ထည်လျှင် ဘယ်လောက် မြတ်မလဲ ကြည့်ပြီး <b>သိမ်းရန်</b> ကို နှိပ်ရန်။</li></ol>
+<p class="note">ဥပမာ - ၁၃,၀၀၀ ကျပ်ဖြင့် ဝယ်၊ ဘတ်ဈေး ၁၄၈ ဆိုလျှင် အရင်း ၈၇.၈၄ ဘတ်။ ၁၅၀ ဘတ်ဖြင့် ရောင်းလျှင် ၆၂.၁၆ ဘတ် မြတ်။</p></div>
+<img src="pictures/buy.webp" width="780" height="1440" loading="lazy" alt="App ၏ “ပစ္စည်း ထည့်ရန်” မျက်နှာပြင်"></article>
+<article id="excel" style="--c:#0b7a53"><div><p class="of">ပစ္စည်း</p><h2 tabindex="-1">Excel မှ ထည့်ရန်</h2>
+<ol><li><a href="stock-example.xlsx" download>Excel</a> ပုံစံဖိုင်ကို ယူပြီး ကိုယ့်ပစ္စည်းများ ဖြည့်ရန်။</li><li><b>ပစ္စည်း</b> → <b>Excel သို့မဟုတ် CSV မှ</b> → <b>ဖိုင် ရွေးရန်</b> ကို နှိပ်ရန်။</li><li>ပြလာသော စာရင်းကို စစ်ရန်။ အနီရောင်ဖြင့် ပြသော အတန်းများကို ဖိုင်ထဲတွင် ပြင်ရန်။</li><li>မှန်လျှင် အပြာရောင် “… ထည် ထည့်ရန်” ကို နှိပ်ရန်။</li></ol>
+<p class="note">ဝယ်ဈေး ဆိုသည်မှာ ၁ ထည်ဈေး။ ရောင်းဈေးသည် အမြဲ ဘတ်။ ဘတ်ဈေး ဆိုသည်မှာ ဝယ်ခဲ့တဲ့နေ့က ၁ ဘတ် ဘယ်နှစ်ကျပ်လဲ။</p></div>
+<img src="pictures/import.webp" width="780" height="1440" loading="lazy" alt="App ၏ “Excel မှ ထည့်ရန်” မျက်နှာပြင်"></article>
+<article id="item" style="--c:#0b7a53"><div><p class="of">ပစ္စည်း</p><h2 tabindex="-1">ရောင်းဈေး၊ အမည် ပြောင်းရန်</h2>
+<ol><li><b>ပစ္စည်း</b> တွင် အမည် သို့မဟုတ် ကုဒ်ဖြင့် ရှာရန်။</li><li><b>ဖွင့်ရန်</b> ကို နှိပ်ရန်။</li><li>ဈေးအသစ် ဖြည့်ပြီး <b>ဈေး ပြောင်းရန်</b> ကို နှိပ်ရန်။</li><li>အမည် သို့မဟုတ် ကုဒ်အသစ် ဖြည့်ပြီး <b>အမည် သို့မဟုတ် ကုဒ် ပြောင်းရန်</b> ကို နှိပ်ရန်။</li></ol>
+<p class="note">အဝယ်စာရင်း မှားထည့်မိလျှင် အောက်ဆုံးရှိ “မှားထည့်မိသည်၊ ဖယ်ရန်” ကို နှိပ်ရန်။ ရောင်းပြီးသား ရှိလျှင် ဖယ်မရ။</p></div>
+<img src="pictures/item.webp" width="780" height="1440" loading="lazy" alt="App ၏ “ရောင်းဈေး၊ အမည် ပြောင်းရန်” မျက်နှာပြင်"></article>
+<article id="order" style="--c:#2743b8"><div><p class="of">အော်ဒါ</p><h2 tabindex="-1">အော်ဒါ ယူရန်</h2>
+<ol><li>အော်ဒါဖုန်းတွင် ပစ္စည်းကို နှိပ်ရန်။ ၂ ထည်လျှင် ၂ ခါ နှိပ်ရန်။</li><li><b>ပို့ရန်</b> ကို နှိပ်ရန်။</li><li>“အော်ဒါ … ရောက်ပြီ” ပေါ်လာလျှင် ပင်မစက်သို့ ရောက်ပြီ။</li></ol>
+<p class="note">ဖုန်းတစ်လုံးတည်းဆိုလျှင် <b>အော်ဒါ</b> → <b>ဒီစက်မှာ အော်ဒါအသစ် ယူရန်</b> ကို နှိပ်ရန်။</p></div>
+<img src="pictures/order.webp" width="780" height="1440" loading="lazy" alt="App ၏ “အော်ဒါ ယူရန်” မျက်နှာပြင်"></article>
+<article id="deliver" style="--c:#2743b8"><div><p class="of">အော်ဒါ</p><h2 tabindex="-1">ပို့ပေးရမည့် အော်ဒါ</h2>
+<ol><li>ပစ္စည်း ရွေးပြီး <b>ပို့ပေးရမည့် အော်ဒါ</b> ကို အမှန်ခြစ်ရန်။</li><li>အမည်၊ နေရာ၊ ဖုန်းနံပါတ် ဖြည့်ရန်။</li><li>ပို့ခကို ဘတ်ဖြင့် ဖြည့်ပြီး <b>ပို့ရန်</b> ကို နှိပ်ရန်။</li><li>ငွေရပြီးနောက် အော်ဒါသည် <b>ငွေရပြီး၊ ပို့ရန်ကျန်</b> အောက်တွင် ရှိသည်။</li><li>ပစ္စည်း ပို့ပြီးလျှင် <b>ပို့ပြီးပြီ</b> ကို နှိပ်ရန်။</li></ol></div>
+<img src="pictures/deliver.webp" width="780" height="1440" loading="lazy" alt="App ၏ “ပို့ပေးရမည့် အော်ဒါ” မျက်နှာပြင်"></article>
+<article id="pay" style="--c:#2743b8"><div><p class="of">အော်ဒါ</p><h2 tabindex="-1">ငွေယူရန်</h2>
+<ol><li>ပင်မစက်၏ <b>အော်ဒါ</b> တွင် <b>ငွေယူရန်</b> ကို နှိပ်ရန်။</li><li>ဝယ်သူပေးမည့် ငွေ - ဘတ် သို့မဟုတ် ကျပ် ရွေးရန်။</li><li>ဈေးလျှော့ပေးလျှင် <b>သဘောတူဈေး</b> ကို ပြင်ရန်။</li><li><b>ဝယ်သူပေးငွေ</b> ဖြည့်ရန်။ ပြန်အမ်းရန် ငွေကို app က တွက်ပြသည်။</li><li><b>ငွေရပြီ</b> ကို နှိပ်ရန်။</li></ol>
+<p class="note">ငွေအတိအကျ ပေးလျှင် <b>အတိအကျ ပေးသည်</b> ကို နှိပ်ရန်။</p></div>
+<img src="pictures/pay.webp" width="780" height="1440" loading="lazy" alt="App ၏ “ငွေယူရန်” မျက်နှာပြင်"></article>
+<article id="return" style="--c:#2743b8"><div><p class="of">အော်ဒါ</p><h2 tabindex="-1">ပြန်အပ်၊ လဲ၊ ပယ်ဖျက်</h2>
+<ol><li>ပြီးသွားသော အော်ဒါတွင် <b>ပစ္စည်း ပြန်လက်ခံရန်</b> ကို နှိပ်ရန်။</li><li><b>၁ ထည် ပြန်လက်ခံရန်</b> ကို နှိပ်ရန်။</li><li>ပြသော ငွေပမာဏကို ဝယ်သူအား ပြန်အမ်းရန်။</li></ol>
+<p class="note">လဲလိုလျှင် ပြန်လက်ခံပြီးမှ အော်ဒါအသစ် ယူရန်။ ငွေမယူရသေးသော အော်ဒါကို <b>ပယ်ဖျက်ရန်</b> ဖြင့် ဖျက်နိုင်သည်။</p></div>
+<img src="pictures/return.webp" width="780" height="1440" loading="lazy" alt="App ၏ “ပြန်အပ်၊ လဲ၊ ပယ်ဖျက်” မျက်နှာပြင်"></article>
+<article id="spend" style="--c:#8a2f7d"><div><p class="of">စာရင်း</p><h2 tabindex="-1">ဆိုင်စားရိတ် ထည့်ရန်</h2>
+<ol><li><b>စာရင်း</b> → <b>ဆိုင်စားရိတ်</b> ကို နှိပ်ရန်။</li><li>ဆိုင်ခန်းခ၊ မီတာခ၊ ပို့ခ သို့မဟုတ် အခြား ရွေးရန်။</li><li>ငွေပမာဏနှင့် ရက်စွဲ ဖြည့်ပြီး <b>သိမ်းရန်</b> ကို နှိပ်ရန်။</li></ol>
+<p class="note">ပစ္စည်းဝယ်ငွေကို ဒီမှာ မထည့်ရန်။ ပစ္စည်း ထည့်စဉ်က တွက်ပြီးသား ဖြစ်သည်။</p></div>
+<img src="pictures/spend.webp" width="780" height="1440" loading="lazy" alt="App ၏ “ဆိုင်စားရိတ် ထည့်ရန်” မျက်နှာပြင်"></article>
+<article id="lost" style="--c:#8a2f7d"><div><p class="of">စာရင်း</p><h2 tabindex="-1">ပျက်စီး၊ ပျောက်ဆုံး</h2>
+<ol><li><b>စာရင်း</b> → <b>ပျက်စီး၊ ပျောက်ဆုံး</b> ကို နှိပ်ရန်။</li><li>ပစ္စည်း၊ အရေအတွက်၊ ဘာဖြစ်သလဲ ရွေးရန်။</li><li><b>သိမ်းရန်</b> ကို နှိပ်ရန်။</li></ol>
+<p class="note">လက်ကျန် လျော့ပြီး အရင်းကို အရှုံးထဲ ထည့်တွက်သည်။ မှားလျှင် အောက်ရှိ စာရင်းတွင် <b>ဖယ်ရန်</b> ကို နှိပ်ရန်။</p></div>
+<img src="pictures/lost.webp" width="780" height="1440" loading="lazy" alt="App ၏ “ပျက်စီး၊ ပျောက်ဆုံး” မျက်နှာပြင်"></article>
+<article id="own" style="--c:#8a2f7d"><div><p class="of">စာရင်း</p><h2 tabindex="-1">ကိုယ်တိုင်သုံး</h2>
+<ol><li><b>စာရင်း</b> → <b>ကိုယ်တိုင်သုံး</b> ကို နှိပ်ရန်။</li><li><b>ငွေ</b> သို့မဟုတ် <b>အဝတ်အစား</b> ရွေးရန်။</li><li>ပမာဏ ဖြည့်ပြီး <b>သိမ်းရန်</b> ကို နှိပ်ရန်။</li></ol>
+<p class="note">ဆိုင်အရှုံးအဖြစ် မတွက်။ အမြတ်၏ အောက်တွင် သီးသန့် ပြသည်။</p></div>
+<img src="pictures/own.webp" width="780" height="1440" loading="lazy" alt="App ၏ “ကိုယ်တိုင်သုံး” မျက်နှာပြင်"></article>
+<article id="gain" style="--c:#8a2f7d"><div><p class="of">စာရင်း</p><h2 tabindex="-1">အမြတ် အရှုံး ကြည့်ရန်</h2>
+<ol><li><b>စာရင်း</b> ကို နှိပ်ရန်။</li><li><b>ဒီနေ့</b>၊ <b>ဒီလ</b>၊ <b>ပြီးခဲ့တဲ့လ</b>၊ <b>ဒီနှစ်</b> သို့မဟုတ် ရက်စွဲ ရွေးရန်။</li><li>အမြတ်ကို ဘတ်နှင့် ကျပ် နှစ်မျိုးလုံးဖြင့် ကြည့်ရန်။</li></ol>
+<p class="note">အမြတ် = ရောင်းရငွေ + ပို့ခ − ရောင်းပြီးပစ္စည်း၏ အရင်း − ဆိုင်စားရိတ် − ပျက်စီးပျောက်ဆုံး။ မရောင်းရသေးသော ပစ္စည်းကို အရှုံးအဖြစ် မတွက်။</p></div>
+<img src="pictures/gain2.webp" width="780" height="1440" loading="lazy" alt="App ၏ “အမြတ် အရှုံး ကြည့်ရန်” မျက်နှာပြင်"></article>
+<article id="backup" style="--c:#a3202b"><div><p class="of">မိတ္တူ</p><h2 tabindex="-1">မိတ္တူ သိမ်းရန်</h2>
+<ol><li><b>ဆက်တင်</b> → <b>မိတ္တူ စကားဝှက်</b> တွင် စကားဝှက် သတ်မှတ်ရန်။ တစ်ခါပဲ လိုသည်။</li><li>စကားဝှက်ကို စာရွက်ပေါ်ရေးပြီး အိမ်မှာ သိမ်းရန်။</li><li><b>မိတ္တူ သိမ်းရန်</b> ကို နေ့တိုင်း နှိပ်ရန်။</li><li>ဖိုင်ကို အခြားဖုန်း၊ USB သို့မဟုတ် Google Drive တွင် ထားရန်။</li></ol>
+<p class="note">အော်ဒါဖုန်းတွင် <b>ဒီနေ့ မိတ္တူ သိမ်းရန်</b> ပေါ်လာလျှင် နှိပ်ရုံဖြင့် ရသည်။ စကားဝှက် ပျောက်လျှင် မိတ္တူကို ဘယ်သူမှ ဖွင့်မရ။</p></div>
+<img src="pictures/backup.webp" width="780" height="1440" loading="lazy" alt="App ၏ “မိတ္တူ သိမ်းရန်” မျက်နှာပြင်"></article>
+<article id="restore" style="--c:#a3202b"><div><p class="of">မိတ္တူ</p><h2 tabindex="-1">မိတ္တူမှ ပြန်ယူရန်</h2>
+<ol><li>စက်အသစ်တွင် app ထည့်ရန်။</li><li><b>ဆက်တင်</b> → <b>မိတ္တူမှ ပြန်ယူရန်</b> → <b>ဖိုင် ရွေးရန်</b> ကို နှိပ်ရန်။</li><li>စကားဝှက် ဖြည့်ပြီး <b>မိတ္တူ ဖွင့်ရန်</b> ကို နှိပ်ရန်။</li><li>ရက်စွဲနှင့် အရေအတွက် စစ်ပြီး <b>ဒီစက်ထဲက အားလုံးကို အစားထိုးရန်</b> ကို နှိပ်ရန်။</li></ol>
+<p class="note">မှားလုပ်မိလျှင် ဒီစက်ထဲတွင် နောက်ဆုံး ၁၄ ရက်စာ မိတ္တူ ရှိသည်။ ပြန်ယူပြီးနောက် အော်ဒါဖုန်းများ QR ပြန်စကင်ဖတ်ရန် လိုနိုင်သည်။</p></div>
+<img src="pictures/restore.webp" width="780" height="1440" loading="lazy" alt="App ၏ “မိတ္တူမှ ပြန်ယူရန်” မျက်နှာပြင်"></article>
+</main>
+<p id="move" hidden><a id="before"></a><a href="#map" id="up">မြေပုံ</a><a id="after"></a></p>
+<script src="map.js"></script>
+</body></html>

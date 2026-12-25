@@ -696,11 +696,21 @@ mod tests {
 
 	#[test]
 	fn the_example_file_is_good() {
-		let mut conn = in_memory();
-		let p = preview(&conn, include_bytes!("../examples/stock-example.xlsx")).unwrap();
-		assert!(p.problems.is_empty(), "{:?}", p.problems);
-		assert_eq!(p.lines[1].code, "A12");
-		save(&mut conn, &import(p, "k", 0)).unwrap();
+		for file in [
+			&include_bytes!("../examples/stock-example.xlsx")[..],
+			include_bytes!("../manual/stock-example.xlsx"),
+		] {
+			let mut conn = in_memory();
+			let p = preview(&conn, file).unwrap();
+			assert!(p.problems.is_empty(), "{:?}", p.problems);
+			let l = &p.lines[1];
+			assert_eq!((l.code.as_str(), l.price), ("A12", 15_000));
+			assert_eq!(
+				(l.currency.as_deref(), l.rate_milli),
+				(Some("MMK"), Some(150_000))
+			);
+			save(&mut conn, &import(p, "k", 0)).unwrap();
+		}
 	}
 
 	#[test]

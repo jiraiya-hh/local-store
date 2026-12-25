@@ -18,6 +18,11 @@ Every device can switch between English and Burmese: Set-up on the main device, 
 At first it follows the language of the device. All Burmese words are in `web/words.js`; to correct one,
 change only its right side. The few Android notification texts are in `android/res/values-my/texts.xml`.
 
+The manual in Burmese is `manual/index.html`: a mind map, and short steps with pictures for each topic. It is a
+plain web page without any outside parts. After a change of the screens, take the pictures again.
+
+    node manual/pictures.mjs                  # new pictures from the real app, with made-up goods
+    node manual/check.mjs                     # every button named in the manual is in the app
     android/build.sh                          # out/local-store.apk, open-source tools only
     cargo run -- --folder ~/local-store-data  # on a laptop: http://localhost:8090/main
     cargo test
