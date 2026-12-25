@@ -10,7 +10,7 @@
 <p><input id="find" type="search" placeholder="Find by name or code" aria-label="Find by name or code" autocomplete="off"></p>
 <div class="items" id="items"></div>
 <p><label class="check"><input type="checkbox" id="deliver"> <span data-tr>Deliver this order</span></label></p>
-<div id="where" hidden><label><span data-tr>Name, place and phone number</span><input id="address" maxlength="200" autocomplete="off"></label><label style="margin-top:12px"><span data-tr>Delivery fee, Ks</span><input id="fee" inputmode="numeric" autocomplete="off"></label></div>
+<div id="where" hidden><label><span data-tr>Name, place and phone number</span><input id="address" maxlength="200" autocomplete="off"></label><label style="margin-top:12px"><span data-tr>Delivery fee, baht</span><input id="fee" inputmode="decimal" autocomplete="off"></label></div>
 <div class="bar"><button id="clear" data-tr>Clear</button><button id="send" class="main" disabled data-tr>Send</button></div>
 <p id="said" role="status"></p>
 <script src="/words.js"></script><script src="/common.js"></script>
@@ -47,7 +47,7 @@ async function reportMissed() {
 	await ask("missed", { seller: seller(), times });
 	localStorage.setItem("missed", "[]");
 }
-const feeNow = () => $("deliver").checked && $("fee").value.trim() ? number($("fee")) : 0;
+const feeNow = () => $("deliver").checked && $("fee").value.trim() ? number($("fee"), 100) : 0;
 $("deliver").onchange = () => { $("where").hidden = !$("deliver").checked; key = null; draw(); };
 $("address").oninput = () => { key = null; };
 $("fee").oninput = () => { key = null; draw(); };
@@ -58,11 +58,11 @@ function draw() {
 		const count = chosen.get(item.id) || 0;
 		// A changed order is a new order, so it needs a new key.
 		return h("button", { class: "item", disabled: sending || count >= item.free, onclick: () => { chosen.set(item.id, count + 1); key = null; say("", ""); draw(); } },
-			item.name, h("small", {}, [item.code, details(item)].filter(Boolean).join(" · ")), h("small", {}, ks(item.price)), h("small", {}, tr("{0} left", item.free)), count > 0 && h("b", {}, String(count)));
+			item.name, h("small", {}, [item.code, details(item)].filter(Boolean).join(" · ")), h("small", {}, amount("THB", item.price)), h("small", {}, tr("{0} left", item.free)), count > 0 && h("b", {}, String(count)));
 	}));
 	if (!found.length) $("items").append(h("p", { class: "soft" }, items.length ? tr("Nothing found.") : tr("No stock yet. Add it on the main device.")));
 	const total = items.reduce((sum, i) => sum + i.price * (chosen.get(i.id) || 0), 0) + (chosen.size ? feeNow() || 0 : 0);
-	$("send").textContent = total ? tr("Send {0}", ks(total)) : tr("Send");
+	$("send").textContent = total ? tr("Send {0}", amount("THB", total)) : tr("Send");
 	$("send").disabled = !chosen.size || sending;
 	$("clear").disabled = sending;
 }

@@ -28,7 +28,7 @@ pub struct Order {
 pub struct Delivery {
 	/// Name, place and phone number, as the shop writes them.
 	pub address: String,
-	/// What the customer pays for it, in kyat.
+	/// What the customer pays for it, in hundredths of a baht.
 	pub fee: i64,
 }
 
@@ -38,7 +38,7 @@ pub struct Payment {
 	/// What the customer agreed to pay, delivery included, in hundredths of the currency.
 	pub due_cents: i64,
 	pub received_cents: i64,
-	/// Kyat for one baht today, in thousandths; needed when baht are paid.
+	/// Kyat for one baht today, in thousandths.
 	pub rate_milli: Option<i64>,
 }
 
@@ -75,19 +75,19 @@ pub fn place(conn: &mut Connection, order: &Order) -> Result<i64> {
 	let (deliver, address, fee) = match &order.delivery {
 		None => (false, "", 0),
 		Some(d) if d.address.trim().is_empty() => return refuse("Write where to deliver."),
-		Some(d) if !(0..=10_000_000).contains(&d.fee) => {
+		Some(d) if !(0..=100_000_000).contains(&d.fee) => {
 			return refuse("Check the delivery fee.")
 		}
 		Some(d) => (true, d.address.trim(), d.fee),
 	};
 	work.execute(
-		"INSERT INTO sale (seller, request_key, deliver, address, fee) VALUES (?, ?, ?, ?, ?)",
+		"INSERT INTO sale (seller, request_key, deliver, address, fee_thb) VALUES (?, ?, ?, ?, ?)",
 		params![order.seller, order.key, deliver, address, fee],
 	)?;
 	let id = work.last_insert_rowid();
 	for (item, qty) in wanted {
 		let sql = format!(
-			"SELECT {}, price FROM item i WHERE id = ?",
+			"SELECT {}, price_thb FROM item i WHERE id = ? AND price_thb IS NOT NULL",
 			stock::FULL_NAME
 		);
 		let found: Option<(String, i64)> = work
@@ -114,48 +114,50 @@ pub fn place(conn: &mut Connection, order: &Order) -> Result<i64> {
 pub fn pay(conn: &mut Connection, sale: i64, p: &Payment) -> Result<()> {
 	let work = conn.transaction()?;
 	let full = full_price(&work, sale)?;
-	let fee: i64 = work.query_row("SELECT fee FROM sale WHERE id = ?", [sale], |r| r.get(0))?;
+	let fee_thb: i64 =
+		work.query_row("SELECT fee_thb FROM sale WHERE id = ?", [sale], |r| {
+			r.get(0)
+		})?;
 	if !(0..=1_000_000_000_000).contains(&p.due_cents) {
 		return refuse("Check the agreed price.");
 	}
 	if p.received_cents < p.due_cents {
 		return refuse("The money received is less than the price.");
 	}
-	let (total, total_thb, rate) =
+	let Some(rate) = p.rate_milli.filter(|r| (1..=100_000_000).contains(r)) else {
+		return refuse("Write how many kyat one baht is today.");
+	};
+	let fee = to_kyat(fee_thb, rate);
+	let (total, total_thb) =
 		match p.currency.as_str() {
-			"MMK" => {
-				let total = p.due_cents / 100 - fee;
-				if p.due_cents % 100 != 0 || total > full {
+			"THB" => {
+				let total_thb = p.due_cents - fee_thb;
+				if total_thb > full {
 					return refuse("The agreed price cannot be higher than the full price.");
 				}
-				// What the money could buy: the rate for buying baht, if one was ever written.
-				let rate: Option<i64> = work
-				.query_row("SELECT buy_milli FROM rate ORDER BY id DESC LIMIT 1", [], |r| r.get(0))
-				.optional()?;
-				(total, rate.map(|r| to_baht(total.max(0), r)), rate)
+				(to_kyat(total_thb, rate), total_thb)
 			}
-			"THB" => {
-				let Some(rate) =
-					p.rate_milli.filter(|r| (1..=100_000_000).contains(r))
-				else {
-					return refuse("Write how many kyat one baht is today.");
-				};
-				let total = to_kyat(p.due_cents, rate) - fee;
-				// Whole baht may be a little more than the price tags; a slip of a zero is far more.
-				if total > full + full / 5 + to_kyat(1000, rate) {
-					return refuse("This is much more than the full price. Check the baht and the rate.");
+			"MMK" => {
+				if p.due_cents % 100 != 0 {
+					return refuse("Write the amount in whole kyat.");
 				}
-				(total, Some(p.due_cents - to_baht(fee, rate)), Some(rate))
+				let kyat = p.due_cents / 100;
+				let total_thb = to_baht(kyat, rate) - fee_thb;
+				// Whole notes may be a little more than the price tags.
+				if total_thb > full + to_baht(1000, rate) {
+					return refuse("The agreed price cannot be higher than the full price.");
+				}
+				(kyat - fee, total_thb)
 			}
 			_ => return refuse("Choose baht or kyat."),
 		};
-	if total < 0 || total_thb.is_some_and(|t| t < 0) {
+	if total < 0 || total_thb < 0 {
 		return refuse("The agreed price is less than the delivery fee.");
 	}
 	close(&work, sale, "paid")?;
 	work.execute(
 		"UPDATE sale SET currency = ?, rate_milli = ?, due_cents = ?, received_cents = ?,
-			total = ?, total_thb = ?, received = ? WHERE id = ?",
+			total = ?, total_thb = ?, fee = ?, received = ? WHERE id = ?",
 		params![
 			p.currency,
 			rate,
@@ -163,6 +165,7 @@ pub fn pay(conn: &mut Connection, sale: i64, p: &Payment) -> Result<()> {
 			p.received_cents,
 			total,
 			total_thb,
+			fee,
 			if p.currency == "MMK" {
 				p.received_cents / 100
 			} else {
@@ -307,8 +310,8 @@ pub fn list(conn: &Connection) -> Result<Value> {
 		conn,
 		"SELECT json_group_array(json_object('id', id, 'seller', seller, 'status', status,
 			'sent_at', sent_at, 'closed_at', closed_at, 'currency', currency, 'rate_milli', rate_milli, 'due_cents', due_cents,
-			'deliver', deliver, 'address', address, 'fee', fee, 'gone_at', gone_at,
-			'full', tags, 'total', total, 'refunded', refunded, 'lines', json(lines))) FROM (
+			'deliver', deliver, 'address', address, 'fee', fee_thb, 'gone_at', gone_at,
+			'full', tags, 'total', total + fee, 'total_thb', total_thb + fee_thb, 'refunded', refunded, 'lines', json(lines))) FROM (
 		 SELECT s.*,
 			(SELECT sum(price * qty) FROM sale_line WHERE sale_id = s.id) tags,
 			(SELECT coalesce(sum(c.refund_cents), 0) FROM comeback c JOIN sale_line l ON l.id = c.line_id

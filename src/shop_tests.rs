@@ -2,7 +2,7 @@
 
 use super::*;
 use crate::db::in_memory;
-use crate::stock::{free, set_rate, stock_in, undo_stock_in, write_off, Bought};
+use crate::stock::{free, set_rate, stock_in, undo_stock_in, undo_write_off, write_off, Bought};
 
 fn bought(key: &str, size: &str, qty: i64, baht: i64, rate: i64, extra: i64) -> Bought {
 	Bought {
@@ -37,7 +37,8 @@ fn kyat(due: i64, received: i64) -> Payment {
 		currency: "MMK".into(),
 		due_cents: due * 100,
 		received_cents: received * 100,
-		rate_milli: None,
+		// At this rate a price tag in hundredths of a baht is the same number in kyat.
+		rate_milli: Some(100_000),
 	}
 }
 
@@ -98,7 +99,7 @@ fn baht_become_kyat_at_the_rate_of_the_day() {
 	assert_eq!(one(&conn, "SELECT total FROM batch"), 135_000);
 	assert_eq!(stock::list(&conn).unwrap()[0]["again"], Value::Null);
 	set_rate(&conn, 150_000, None).unwrap();
-	assert_eq!(stock::list(&conn).unwrap()[0]["again"], 15_500);
+	assert_eq!(stock::list(&conn).unwrap()[0]["again"], 10_333);
 	let mut exact = bought("b", "L", 3, 0, 1, 0);
 	(exact.goods_cents, exact.rate_milli) = (3 * 9_950, Some(131_250));
 	stock_in(&mut conn, &exact).unwrap();
@@ -195,6 +196,24 @@ fn a_wrong_purchase_can_be_removed_until_it_is_used() {
 }
 
 #[test]
+fn a_wrong_loss_can_be_removed() {
+	let mut conn = in_memory();
+	stock_in(&mut conn, &bought("a", "M", 3, 100, 130, 1)).unwrap();
+	stock_in(&mut conn, &bought("b", "M", 5, 90, 140, 7)).unwrap();
+	let shelf = "SELECT sum(value * 1000 + value_thb + remaining * id) FROM batch";
+	let before = one(&conn, shelf);
+	write_off(&mut conn, 1, 4, "Lost").unwrap();
+	write_off(&mut conn, 1, 1, "Own use or gift").unwrap();
+	assert_eq!(free(&conn, 1).unwrap(), 3);
+	undo_write_off(&mut conn, 1).unwrap();
+	assert!(undo_write_off(&mut conn, 1).is_err(), "a second tap");
+	assert_eq!(free(&conn, 1).unwrap(), 7);
+	all_is_found(&conn);
+	undo_write_off(&mut conn, 2).unwrap();
+	assert_eq!(one(&conn, shelf), before);
+}
+
+#[test]
 fn a_code_belongs_to_one_name_in_all_sizes() {
 	let mut conn = in_memory();
 	let coded = |key: &str, name: &str, size: &str, code: &str| Bought {
@@ -249,7 +268,11 @@ fn gain_in_kyat_can_be_a_loss_in_baht() {
 	.is_err());
 	pay(&mut conn, a, &baht(14_000, 148)).unwrap();
 	let b = place(&mut conn, &order("b", &[(1, 1)])).unwrap();
-	pay(&mut conn, b, &kyat(15_000, 15_000)).unwrap();
+	let at_150 = Payment {
+		rate_milli: Some(150_000),
+		..kyat(15_000, 15_000)
+	};
+	pay(&mut conn, b, &at_150).unwrap();
 	let gain = |sale: i64| {
 		let sql = "SELECT s.total - t.cost, s.total_thb - t.cost_thb FROM sale s
 			JOIN sale_line l ON l.sale_id = s.id JOIN taken t ON t.line_id = l.id WHERE s.id = ?";
@@ -275,10 +298,10 @@ fn a_paid_delivery_waits_until_it_is_sent() {
 		..order(key, &[(1, 2)])
 	};
 	assert!(place(&mut conn, &with("a", " ", 0)).is_err());
-	let sale = place(&mut conn, &with("a", "Ma Mya, 09 123", 2_960)).unwrap();
+	let sale = place(&mut conn, &with("a", "Ma Mya, 09 123", 2_000)).unwrap();
 	assert!(send(&conn, sale).is_err(), "not paid yet");
 	assert!(
-		pay(&mut conn, sale, &kyat(2_000, 2_000)).is_err(),
+		pay(&mut conn, sale, &kyat(1_000, 1_000)).is_err(),
 		"less than the fee"
 	);
 	pay(&mut conn, sale, &baht(26_000, 148)).unwrap();
@@ -317,7 +340,7 @@ fn without_a_rate_the_cost_in_baht_is_unknown_not_zero() {
 	);
 	assert_eq!(
 		one(&conn, "SELECT count(*) FROM sale WHERE total_thb IS NULL"),
-		1
+		0
 	);
 	give_back(&mut conn, 1, 1, 0).unwrap();
 	stock_in(&mut conn, &paid_kyat("b", Some(130_000))).unwrap();
@@ -366,6 +389,43 @@ fn data_of_the_version_before_gets_its_baht() {
 	assert_eq!(one(&conn, "SELECT remaining FROM batch WHERE id = 1"), 10);
 }
 
+/// A price in kyat from before 0.7.0 is never taken for baht.
+#[test]
+fn old_prices_wait_for_the_shop_and_open_orders_become_baht() {
+	for rate in [None, Some(150_000)] {
+		let mut conn = Connection::open_in_memory().unwrap();
+		conn.execute_batch(include_str!("../tests/version3.sql"))
+			.unwrap();
+		conn.execute_batch(
+			"INSERT INTO sale (id, seller, request_key, status) VALUES (9, 'a', 'open', 'open');
+			 INSERT INTO sale_line (id, sale_id, item_id, name, price, qty) VALUES (9, 9, 1, 'Shirt', 18000, 1);",
+		)
+		.unwrap();
+		if let Some(rate) = rate {
+			set_rate(&conn, rate, None).unwrap();
+		}
+		crate::db::prepare(&mut conn).unwrap();
+		assert_eq!(stock::for_sale(&conn).unwrap(), serde_json::json!([]));
+		let old = |conn: &Connection| {
+			let items = stock::list(conn).unwrap();
+			let item = items.as_array().unwrap().iter().find(|i| i["id"] == 1);
+			item.unwrap()["old_price"].clone()
+		};
+		assert_eq!(old(&conn), 18_000);
+		assert!(place(&mut conn, &order("new", &[(1, 1)])).is_err());
+		let done = pay(&mut conn, 9, &baht(12_000, 150));
+		assert_eq!(
+			done.is_ok(),
+			rate.is_some(),
+			"without a rate it is cancelled"
+		);
+		stock::set_price(&conn, 1, 15_000).unwrap();
+		place(&mut conn, &order("new", &[(1, 1)])).unwrap();
+		assert_eq!(old(&conn), Value::Null);
+		all_is_found(&conn);
+	}
+}
+
 /// Many random days in the shop; the numbers must always add up.
 #[test]
 fn nothing_gets_lost_in_a_long_time() {
@@ -403,7 +463,7 @@ fn nothing_gets_lost_in_a_long_time() {
 				let full = full_price(&conn, sale).unwrap();
 				let due = full - dice(full / 5 + 1);
 				if dice(2) == 0 {
-					pay(&mut conn, sale, &baht(to_baht(due, 148_000), 148))
+					pay(&mut conn, sale, &baht(due, 148))
 				} else {
 					pay(&mut conn, sale, &kyat(due, full))
 				}

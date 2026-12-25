@@ -87,6 +87,7 @@ pub fn router(app: App) -> Router {
 		.route("/api/item/{id}/name", post(rename))
 		.route("/api/item/{id}/price", post(set_price))
 		.route("/api/item/{id}/out", post(write_off))
+		.route("/api/out/{id}/remove", post(undo_write_off))
 		.route("/api/rate", post(set_rate))
 		.route("/api/report", get(money))
 		.route("/api/expense", post(spend))
@@ -396,6 +397,11 @@ struct Out {
 
 async fn write_off(State(app): State<App>, Path(id): Path<i64>, Json(out): Json<Out>) -> Done {
 	stock::write_off(&mut app.db(), id, out.qty, &out.reason)?;
+	done()
+}
+
+async fn undo_write_off(State(app): State<App>, Path(id): Path<i64>) -> Done {
+	stock::undo_write_off(&mut app.db(), id)?;
 	done()
 }
 

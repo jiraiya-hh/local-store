@@ -31,7 +31,7 @@ async function open(url, width, height) {
 	await send("Page.setDownloadBehavior", { behavior: "allow", downloadPath: folder });
 	return { run, fill, choose, picture: async (name) => pictures && await send("Page.bringToFront") && writeFileSync(join(pictures, name), Buffer.from((await send("Page.captureScreenshot")).data, "base64")),
 		tap: (text) => until("tap " + text, () => run(`(() => { const b = [...document.querySelectorAll("button")].find((b) => !b.disabled && b.offsetParent && b.textContent.startsWith(${JSON.stringify(text)})); if (b) b.click(); return !!b; })()`)),
-		sees: (text) => until("see " + text, () => run(`document.body.innerText.includes(${JSON.stringify(text)})`)) };
+		sees: (text) => until("see " + text, () => run(`document.body.innerText.includes(${JSON.stringify(text)})`)).catch(async (e) => { console.log(await run("document.body.innerText")); throw e; }) };
 }
 try {
 	const main = `http://localhost:${port}`;
@@ -44,36 +44,36 @@ try {
 	await tablet.tap("Rate"); await tablet.fill("ကျပ်ရောင်း", "၁၅၀"); await tablet.tap("Save"); await tablet.sees("buy 150");
 	await tablet.tap("Stock"); await tablet.tap("Add stock");
 	await tablet.fill("Item", "Shirt"); await tablet.fill("Size", "M"); await tablet.fill("Colour", "Blue"); await tablet.fill("Pieces", "10");
-	await tablet.fill("Price you paid", "1000"); await tablet.fill("ကျပ်ရောင်း ဘတ်ဝယ်, when", "130"); await tablet.fill("Transport", "5,000"); await tablet.fill("Selling price", "18000");
-	await tablet.sees("One piece: 13,500 Ks (103.85 baht)"); await tablet.sees("You gain 4,500 Ks"); await tablet.picture("buy.png");
+	await tablet.fill("Price you paid", "1000"); await tablet.fill("in", "THB"); await tablet.fill("ကျပ်ရောင်း ဘတ်ဝယ်, when", "130"); await tablet.fill("Transport", "5,000"); await tablet.fill("Selling price", "150");
+	await tablet.sees("One piece: 103.85 baht (13,500 Ks)"); await tablet.sees("You gain 46.15 baht"); await tablet.picture("buy.png");
 	await tablet.tap("Save"); await tablet.sees("Saved: 10 × Shirt, M, Blue");
-	await tablet.fill("Size", "L"); await tablet.fill("Pieces", "1"); await tablet.fill("for", "one"); await tablet.fill("Price you paid", "100"); await tablet.fill("Selling price", "15000"); await tablet.tap("Save");
+	await tablet.fill("Size", "L"); await tablet.fill("Pieces", "1"); await tablet.fill("for", "one"); await tablet.fill("Price you paid", "100"); await tablet.fill("Selling price", "120.5"); await tablet.tap("Save");
 	await tablet.sees("Saved: 1 × Shirt, L, Blue"); await tablet.tap("Close");
-	await tablet.sees("In stock: 11 pieces, bought for 148,000 Ks (1,138.46 baht)"); await tablet.sees("Buying again today: 15,500 Ks");
+	await tablet.sees("In stock: 11 pieces, bought for 1,138.46 baht (148,000 Ks)"); await tablet.sees("Buying again today: 103.33 baht");
 	await tablet.picture("stock.png");
 
 	const phone = await open(`http://${lan}:${port}/#${code}`, 390, 780);
-	await phone.sees("10 left"); assert.ok(!(await phone.run("document.body.innerText")).includes("13,"), "the phone must not see costs");
+	await phone.sees("10 left"); assert.ok(!(await phone.run("document.body.innerText")).includes("103"), "the phone must not see costs");
 	const tapItem = (size) => until("tap " + size, () => phone.run(`(() => { const b = [...document.querySelectorAll(".item")].find((b) => !b.disabled && b.textContent.includes("${size}, Blue")); if (b) b.click(); return !!b; })()`));
 	await tapItem("M"); await tapItem("M"); await phone.picture("phone.png");
-	await phone.tap("Send 36,000 Ks"); await phone.sees("Order 1 arrived"); await phone.sees("8 left");
+	await phone.tap("Send 300 baht"); await phone.sees("Order 1 arrived"); await phone.sees("8 left");
 	// The program is gone for a moment: the phone keeps its order and notes it.
 	shop.kill(); await wait(500);
 	await tapItem("L"); await phone.tap("Send"); await phone.sees("does not answer");
 	shop = start(); await until("start again", async () => (await fetch(main + "/main")).ok);
-	await phone.tap("Send 15,000 Ks"); await phone.sees("Order 2 arrived");
+	await phone.tap("Send 120.5 baht"); await phone.sees("Order 2 arrived");
 
 	await tablet.tap("Orders (2)"); await tablet.picture("orders.png"); await tablet.tap("Take payment");
-	await tablet.fill("Money received", "30000"); await tablet.sees("6,000 Ks missing");
-	await tablet.fill("Agreed price", "35000"); await tablet.fill("Money received", "40000"); await tablet.sees("Change 5,000 Ks"); await tablet.picture("pay.png");
+	await tablet.fill("Money received", "250"); await tablet.sees("50 baht missing"); await tablet.fill("Customer pays in", "MMK"); await tablet.sees("45,000 Ks = 300 baht");
+	await tablet.fill("Agreed price", "42000"); await tablet.fill("Money received", "45000"); await tablet.sees("Change 3,000 Ks"); await tablet.picture("pay.png");
 	await tablet.tap("Paid"); await tablet.sees("Orders (1)");
-	await tablet.tap("Return"); await tablet.tap("Return 1"); await tablet.sees("17,500 Ks"); await tablet.tap("Close");
+	await tablet.tap("Return"); await tablet.tap("Return 1"); await tablet.sees("21,000 Ks"); await tablet.tap("Close");
 	await tablet.sees("(1 returned)");
 	// One device alone: the main device orders too, and only what is free.
-	await tablet.tap("New order on this device"); await tablet.sees("9 left"); await tablet.tap("Shirt"); await tablet.tap("Send 18,000 Ks");
+	await tablet.tap("New order on this device"); await tablet.sees("9 left"); await tablet.tap("Shirt"); await tablet.tap("Send 150 baht");
 	await tablet.sees("Order 3 arrived"); await tablet.tap("Back to orders"); await tablet.sees("Orders (2)");
 	await tablet.tap("Set-up"); await tablet.sees("could not reach this device: 1");
-	await tablet.tap("Stock"); await tablet.sees("In stock: 10 pieces, bought for 134,500 Ks"); await tablet.sees("1 in open orders");
+	await tablet.tap("Stock"); await tablet.sees("In stock: 10 pieces, bought for 1,034.62 baht (134,500 Ks)"); await tablet.sees("1 in open orders");
 	await tablet.tap("Open"); await tablet.sees("1,000 baht at 130"); await tablet.picture("item.png");
 	// The shop's own name and code, in all sizes, also on the phone.
 	await tablet.fill("Name", "Aung shirt"); await tablet.fill("Code", "A12"); await tablet.tap("Change name or code"); await tablet.sees("Aung shirt, L, Blue"); await tablet.sees("Code A12");
@@ -82,9 +82,9 @@ try {
 	// A spreadsheet: checked first, then added; the same file again gives a warning.
 	const file = join(process.cwd(), "tests/stock.xlsx");
 	await tablet.tap("From Excel"); await tablet.picture("help.png"); await tablet.tap("Close"); await tablet.choose(file);
-	await tablet.sees("3 rows will not be added"); await tablet.fill("Rate you paid", "130"); await tablet.fill("Transport", "3100");
-	await tablet.sees("Add 31 pieces"); await tablet.sees("Together 411,775 Ks"); await tablet.picture("import.png");
-	await tablet.tap("Add 31 pieces"); await tablet.sees("In stock: 41 pieces, bought for 546,275 Ks");
+	await tablet.sees("3 rows will not be added"); await tablet.fill("Rate on the day", "130"); await tablet.fill("Transport", "3100");
+	await tablet.sees("Add 31 pieces"); await tablet.sees("411,775 Ks)"); await tablet.picture("import.png");
+	await tablet.tap("Add 31 pieces"); await tablet.sees("In stock: 41 pieces, bought for 4,202.12 baht (546,275 Ks)");
 	await tablet.choose(file); await tablet.sees("This file was already added");
 	await tablet.tap("Close");
 	// The phone keeps a locked copy; after a mistake or a loss it brings everything back.
@@ -100,26 +100,31 @@ try {
 	await tablet.tap("Set-up"); await tablet.tap("Bring back"); await tablet.sees("Or a copy on this device"); await tablet.tap("Close");
 	await tablet.choose(join(folder, saved), "#backupfile"); await tablet.fill("Password", "wrong one"); await tablet.tap("Open the backup"); await tablet.sees("Wrong password");
 	await tablet.fill("Password", "ရွှေဆိုင် 2026"); await tablet.tap("Open the backup"); await tablet.sees("41 pieces in stock, 1 paid sales"); await tablet.picture("restore.png");
-	await tablet.tap("Replace everything"); await tablet.sees("The backup is back"); await tablet.tap("Stock"); await tablet.sees("In stock: 41 pieces, bought for 546,275 Ks");
+	await tablet.tap("Replace everything"); await tablet.sees("The backup is back"); await tablet.tap("Stock"); await tablet.sees("In stock: 41 pieces, bought for 4,202.12 baht (546,275 Ks)");
 	await tablet.tap("Set-up"); await tablet.picture("setup.png");
 	// A delivery, paid in baht at the order, waits until it is sent.
 	await phone.run("load()"); await phone.sees("8 left"); await phone.tap("Aung shirt"); await phone.run(`$("deliver").click()`);
-	await phone.fill("Delivery fee", "2000"); await phone.tap("Send 20,000 Ks"); await phone.sees("Write where to deliver");
-	await phone.fill("Name, place", "Ma Mya, Mandalay, 09 123"); await phone.picture("deliver.png"); await phone.tap("Send 20,000 Ks"); await phone.sees("arrived");
+	await phone.fill("Delivery fee", "20"); await phone.tap("Send 170 baht"); await phone.sees("Write where to deliver");
+	await phone.fill("Name, place", "Ma Mya, Mandalay, 09 123"); await phone.picture("deliver.png"); await phone.tap("Send 170 baht"); await phone.sees("arrived");
 	await tablet.tap("Orders (3)"); await tablet.sees("Ma Mya, Mandalay");
 	await tablet.run(`[...document.querySelectorAll("#open .card")].at(-1).querySelector("button").click()`);
-	await tablet.fill("Customer pays in", "THB"); await tablet.fill("ဘတ်ရောင်း ကျပ်ဝယ်, today", "148"); await tablet.fill("Money received", "150"); await tablet.sees("136 baht = 20,128 Ks"); await tablet.sees("Change 14 baht or 2,072 Ks");
+	await tablet.fill("ဘတ်ရောင်း ကျပ်ဝယ်, today", "148"); await tablet.fill("Money received", "200"); await tablet.sees("170 baht = 25,160 Ks"); await tablet.sees("Change 30 baht or 4,440 Ks");
 	await tablet.picture("paybaht.png"); await tablet.tap("Paid"); await tablet.sees("Paid, to send"); await tablet.picture("tosend.png");
-	await tablet.sees("= 20,128 Ks at 148"); await tablet.tap("Sent"); await tablet.sees("Orders (2)"); await tablet.sees("Sent ");
-	// Two sales, one return, one fee: 17,500 + 18,128 + 2,000 - rent, minus what the two shirts had cost.
-	await tablet.tap("Money"); await tablet.sees("2 pieces sold"); await tablet.tap("Add an expense"); await tablet.fill("Amount", "3000"); await tablet.fill("Note", "December"); await tablet.tap("Save");
-	await tablet.sees("Rent: December"); await tablet.sees("Gain 7,628 Ks"); await tablet.sees("Gain 24.97 baht"); await tablet.sees("ROI 11.0% in baht, 25.4% in kyat"); await tablet.picture("money.png");
+	await tablet.sees("= 25,160 Ks at 148"); await tablet.tap("Sent"); await tablet.sees("Orders (2)"); await tablet.sees("Sent ");
+	// Kyat: 21,000 + 25,160 - 3,000 rent - 27,000 for two shirts. Baht: 140 + 170 - 20 - 207.69.
+	await tablet.tap("Money"); await tablet.sees("2 pieces sold"); await tablet.tap("Shop expense"); await tablet.fill("Amount", "3000"); await tablet.fill("Note", "December"); await tablet.tap("Save");
+	await tablet.sees("Rent: December"); await tablet.sees("Gain 16,160 Ks"); await tablet.sees("Gain 82.31 baht"); await tablet.sees("ROI 36.2% in baht, 53.9% in kyat"); await tablet.picture("money.png");
 	await tablet.run(`scrollTo(0, 9999)`); await tablet.picture("money2.png");
+	// Two pieces are lost by mistake and come back; one is really taken home.
+	await tablet.tap("Damaged or lost"); await tablet.fill("Pieces", "2"); await tablet.fill("What happened", "Lost"); await tablet.tap("Save"); await tablet.sees("Lost, 20");
+	await tablet.run(`document.querySelector("#outs button").click()`); await tablet.sees("Gain 16,160 Ks");
+	await tablet.tap("Own use"); await tablet.picture("own.png"); await tablet.tap("Save"); await tablet.sees("Own use or gift, 20"); await tablet.sees("−13,");
+	await tablet.run(`document.querySelector("#outs button").click()`); await tablet.sees("Gain 16,160 Ks");
 	await tablet.tap("Last month"); await tablet.sees("0 pieces sold"); await tablet.sees("None in this time");
 	// The same screens in Burmese: no English left, nothing wider than the phone.
 	const plainScreen = async (page, name) => {
 		const [english, wide] = JSON.parse(await page.run(`JSON.stringify([[...new Set(document.body.innerText.match(/[A-Za-z]{3,}/g))], document.documentElement.scrollWidth > innerWidth || [...document.querySelectorAll("button")].some((b) => b.offsetParent && b.scrollWidth > b.clientWidth + 1)])`));
-		const left = english.filter((w) => !["English", "Excel", "CSV", "ROI", "Aung", "Shirt", "shirt", "Blue", "Red", "Trousers", "Black", "Mya", "Mandalay", "December", "xlsx", "Text"].includes(w));
+		const left = english.filter((w) => !["English", "Excel", "CSV", "ROI", "Aung", "Shirt", "shirt", "Blue", "Red", "Trousers", "Black", "Mya", "Mandalay", "December", "xlsx", "Text", "app"].includes(w));
 		await page.picture(`my-${name}.png`); if (left.length) console.log(await page.run("document.body.innerText")); assert.deepEqual([name, left, wide], [name, [], false]);
 	};
 	await tablet.tap("Set-up"); await tablet.tap("မြန်မာ"); await tablet.tap("အော်ဒါ (2)"); await phone.run("load()"); await phone.tap("မြန်မာ"); await tablet.sees("အော်ဒါ");
@@ -130,8 +135,9 @@ try {
 	await tablet.tap("Excel"); await plainScreen(tablet, "help"); await tablet.tap("ပိတ်ရန်");
 	await tablet.tap("ဖွင့်ရန်"); await plainScreen(tablet, "item"); await tablet.tap("ပိတ်ရန်");
 	await tablet.tap("စာရင်း"); await tablet.sees("ရောင်းပြီး 2 ထည်"); await plainScreen(tablet, "money");
-	await tablet.tap("စရိတ် ထည့်ရန်"); await plainScreen(tablet, "spend"); await tablet.tap("ပိတ်ရန်");
-	await tablet.tap("ငွေဈေး"); await plainScreen(tablet, "rate");
+	await tablet.tap("ဆိုင်စားရိတ်"); await plainScreen(tablet, "spend"); await tablet.tap("ပိတ်ရန်");
+	await tablet.tap("ပျက်စီး၊ ပျောက်ဆုံး"); await plainScreen(tablet, "lose"); await tablet.tap("ပိတ်ရန်");
+	await tablet.tap("ဘတ်ဈေး"); await plainScreen(tablet, "rate");
 	await tablet.tap("ဆက်တင်"); await plainScreen(tablet, "setup"); await tablet.tap("မိတ္တူမှ"); await plainScreen(tablet, "restore");
 	await phone.sees("ထည် ကျန်"); await phone.run(`$("deliver").click()`); await plainScreen(phone, "phone");
 	console.log("The shop works.");

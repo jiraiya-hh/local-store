@@ -10,7 +10,9 @@ change and an agreed price, in kyat or baht, deliveries paid at the order, retur
 at today's rate. The oldest pieces are counted as sold first. Backups are encrypted with
 the owner's password (Argon2id, XChaCha20-Poly1305) and saved by the order phone or to a file; the
 last 14 days also stay on the device.
-**Money** shows gain or loss and ROI for any dates, in baht and kyat, with shop expenses.
+Selling prices and delivery fees are in baht; stock is bought in kyat or baht, and the rate of each day
+turns one into the other. A customer may still pay in kyat.
+**Money** takes shop expenses and pieces that were damaged, lost or used by the shop, and shows gain or loss and ROI for any dates, in baht and kyat, with shop expenses.
 
 Every device can switch between English and Burmese: Set-up on the main device, at the top on an order phone.
 At first it follows the language of the device. All Burmese words are in `web/words.js`; to correct one,

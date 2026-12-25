@@ -15,7 +15,7 @@ function h(tag, props, ...children) {
 
 const ks = (n) => `${n < 0 ? "−" : ""}${Math.abs(n).toLocaleString("en-US")} ${tr("Ks")}`;
 /** An amount in hundredths of baht ("THB") or kyat ("MMK"). */
-const amount = (currency, cents) => currency === "THB" ? `${(cents / 100).toLocaleString("en-US", { maximumFractionDigits: 2 })} ${tr("baht")}` : ks(Math.round(cents / 100));
+const amount = (currency, cents) => currency === "THB" ? `${(cents / 100).toLocaleString("en-US", { maximumFractionDigits: 2 }).replace("-", "−")} ${tr("baht")}` : ks(Math.round(cents / 100));
 const newKey = () => `${Date.now()}-${Math.random().toString(36).slice(2)}`;
 const details = (item) => [item.size, item.colour].filter(Boolean).join(", ");
 

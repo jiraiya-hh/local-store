@@ -21,6 +21,7 @@ pub struct Line {
 	qty: i64,
 	/// The price of all pieces of the row, in hundredths of the currency.
 	goods_cents: i64,
+	/// The selling price of one piece, in hundredths of a baht.
 	price: i64,
 	/// Null when the file does not say; the screen then asks once for all rows.
 	currency: Option<String>,
@@ -66,6 +67,8 @@ struct Columns {
 	/// From a heading such as "Cost (baht)".
 	cost_in: Option<&'static str>,
 	price: Option<usize>,
+	/// The heading says that the selling price is in kyat.
+	price_in_kyat: bool,
 	currency: Option<usize>,
 	rate: Option<usize>,
 }
@@ -196,13 +199,20 @@ fn read_line(
 	};
 	let old_price = conn
 		.query_row(
-			"SELECT price FROM item WHERE name = ? AND size = ? AND colour = ?",
+			"SELECT price_thb FROM item WHERE name = ? AND size = ? AND colour = ?",
 			params![name, size, colour],
 			|r| r.get(0),
 		)
-		.optional()?;
+		.optional()?
+		.flatten();
 	let price = maybe(columns.price);
-	let price = match (read_number(price, 1), old_price) {
+	if !price.is_empty()
+		&& (columns.price_in_kyat || currency_in(price) == Some("MMK"))
+		&& currency_in(price) != Some("THB")
+	{
+		return Ok(Err(format!("{full}: write the selling price in baht")));
+	}
+	let price = match (read_number(price, 100), old_price) {
 		(Some(price), _) => price,
 		(None, Some(old)) if price.is_empty() => old,
 		_ => return unclear("selling price", price),
@@ -395,10 +405,20 @@ fn find_columns(rows: &[Row]) -> Result<(Columns, usize)> {
 				whole,
 				cost_in: currency_in(&cells[cost]),
 				price,
+				price_in_kyat: price
+					.is_some_and(|p| currency_in(&cells[p]) == Some("MMK")),
 				size: find(&["size", "ဆိုဒ်", "အရွယ်"]),
 				colour: find(&["colour", "color", "အရောင်"]),
-				// Before the currency: ငွေလဲနှုန်း also starts with ငွေ.
-				rate: find(&["rate", "exchange", "ငွေလဲ"]),
+				// Before the currency: these also start with ငွေ.
+				rate: find(&[
+					"rate",
+					"exchange",
+					"ဘတ်ဈေး",
+					"ဘတ်စျေး",
+					"ငွေလဲ",
+					"ငွေဈေး",
+					"ငွေစျေး",
+				]),
 				currency: find(&["currency", "money", "ငွေ"]),
 			};
 			return Ok((columns, i + 1));
@@ -510,23 +530,40 @@ mod tests {
 	#[test]
 	fn burmese_headings_are_read() {
 		let conn = in_memory();
-		let file = "ပစ္စည်း,ကုဒ်,ဆိုဒ်,အရောင်,အရေအတွက်,ဝယ်ဈေး,ရောင်းဈေး,ငွေကြေး,ငွေလဲနှုန်း\n\
-			ရှပ်အင်္ကျီ,A12,M,အပြာ,၁၀,၁၀၀,18000,ဘတ်,၁၃၀\n";
+		let file = "ပစ္စည်း,ကုဒ်,ဆိုဒ်,အရောင်,အရေအတွက်,ဝယ်ဈေး,ရောင်းဈေး,ငွေကြေး,ဘတ်ဈေး\n\
+			ရှပ်အင်္ကျီ,A12,M,အပြာ,၁၀,၁၃၀၀၀,150.50,ကျပ်,၁၅၀\n";
 		let p = preview(&conn, file.as_bytes()).unwrap();
 		let l = &p.lines[0];
 		assert_eq!((l.name.as_str(), l.code.as_str()), ("ရှပ်အင်္ကျီ", "A12"));
 		assert_eq!((l.size.as_str(), l.colour.as_str()), ("M", "အပြာ"));
-		assert_eq!((l.qty, l.goods_cents, l.price), (10, 100_000, 18000));
-		assert_eq!(l.currency.as_deref(), Some("THB"));
-		assert_eq!(l.rate_milli, Some(130_000));
+		assert_eq!((l.qty, l.goods_cents, l.price), (10, 13_000_000, 15_050));
+		assert_eq!(l.currency.as_deref(), Some("MMK"));
+		assert_eq!(l.rate_milli, Some(150_000));
 
-		let batch = "ပစ္စည်း,အရေအတွက်,စုစုပေါင်းဈေး,ရောင်းဈေး,ငွေကြေး\nရှပ်,100,500000,8000,ကျပ်\n";
+		let batch =
+			"ပစ္စည်း,အရေအတွက်,စုစုပေါင်းဈေး,ရောင်းဈေး,ငွေဈေး,ငွေကြေး\nရှပ်,100,500000,80,၁၅၀,ကျပ်\n";
 		let p = preview(&conn, batch.as_bytes()).unwrap();
 		assert_eq!(
 			(p.lines[0].goods_cents, p.lines[0].price),
-			(50_000_000, 8000)
+			(50_000_000, 8_000)
 		);
 		assert_eq!(p.lines[0].currency.as_deref(), Some("MMK"));
+		assert_eq!(p.lines[0].rate_milli, Some(150_000));
+	}
+
+	#[test]
+	fn a_selling_price_in_kyat_is_not_taken_for_baht() {
+		let conn = in_memory();
+		for file in [
+			"Item,Pieces,Cost,Price\nShirt,1,13000,\"18,000 Ks\"",
+			"Item,Pieces,Cost,Price (kyat)\nShirt,1,13000,18000",
+		] {
+			let p = preview(&conn, file.as_bytes()).unwrap();
+			assert_eq!(
+				p.problems,
+				["Row 2: Shirt: write the selling price in baht"]
+			);
+		}
 	}
 
 	#[test]
@@ -548,7 +585,7 @@ mod tests {
 		);
 		assert_eq!(
 			(p.lines[1].goods_cents, p.lines[1].price, p.lines[1].qty),
-			(5 * 9_950, 18_000, 5)
+			(5 * 9_950, 15_000, 5)
 		);
 		let currencies: Vec<_> =
 			p.lines.iter()
@@ -586,7 +623,7 @@ mod tests {
 		assert_eq!(sums, (1_000, 7 * 13_000 + 1_000));
 		let again = preview(&conn, file.as_bytes()).unwrap();
 		assert!(again.before.is_some());
-		assert_eq!(again.lines[0].old_price, Some(18_000));
+		assert_eq!(again.lines[0].old_price, Some(1_800_000));
 	}
 
 	#[test]
@@ -622,7 +659,7 @@ mod tests {
 		let first = preview(&conn, b"Item,Pieces,Cost,Price\nScarf,1,20,6000").unwrap();
 		save(&mut conn, &import(first, "k", 0)).unwrap();
 		let p = preview(&conn, b"Item,Pieces,Cost\nscarf,5,25\nHat,1,20").unwrap();
-		assert_eq!((p.lines.len(), p.lines[0].price), (1, 6_000));
+		assert_eq!((p.lines.len(), p.lines[0].price), (1, 600_000));
 		assert!(p.problems[0].contains("Hat: selling price"));
 	}
 
@@ -649,7 +686,7 @@ mod tests {
 			seen,
 			[("Shirt", Some("Blue one")), ("Shirt", None), ("B7", None)]
 		);
-		assert_eq!(p.lines[0].old_price, Some(18_000));
+		assert_eq!(p.lines[0].old_price, Some(1_800_000));
 		save(&mut conn, &import(p, "k", 0)).unwrap();
 		let count: i64 = conn
 			.query_row("SELECT count(*) FROM item", [], |r| r.get(0))

@@ -20,12 +20,16 @@
 <div id="list"></div>
 </section>
 <section id="money" hidden>
+<h2 data-tr>Write down</h2>
+<div class="actions" style="margin-bottom:32px"><button id="spend" data-tr>Shop expense</button><button id="lose" data-tr>Damaged or lost</button><button id="own" data-tr>Own use</button></div>
+<h2 data-tr>Gain and loss</h2>
 <div class="actions" id="spans"><button value="today" data-tr>Today</button><button value="month" data-tr>This month</button><button value="last" data-tr>Last month</button><button value="year" data-tr>This year</button></div>
 <div class="row" style="margin-top:12px"><label><span data-tr>From</span><input type="date" id="from"></label><label><span data-tr>To</span><input type="date" id="to"></label></div>
 <div id="report"></div>
 <h2 style="margin-top:32px" data-tr>Shop expenses</h2>
-<p><button id="spend" data-tr>Add an expense</button></p>
 <div id="expenses"></div>
+<h2 style="margin-top:32px" data-tr>Damaged, lost, own use</h2>
+<div id="outs"></div>
 </section>
 <section id="rate" hidden>
 <h2 data-tr>Today's rate</h2>
@@ -35,7 +39,7 @@
 <p id="rateold" class="soft"></p>
 <button class="main" data-tr>Save</button>
 </form>
-<p class="soft" style="margin-top:24px" data-tr>Stock you bought earlier keeps the rate you paid then. Today's rate only shows what buying it again would cost.</p>
+<p class="soft" style="margin-top:24px" data-tr>Stock you bought earlier keeps the rate you paid then. Today's rate is used for new sales, new stock and expenses.</p>
 </section>
 <section id="setup" hidden>
 <h2 data-tr>Language</h2><p style="margin-bottom:32px"><button class="language"></button></p>

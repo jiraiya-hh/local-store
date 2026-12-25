@@ -10,7 +10,7 @@ pub const BEAT: u64 = 10;
 /// A silence longer than this counts as a break.
 const BREAK_AFTER: i64 = 30;
 
-/// Money is in whole kyat. `cost_cents` is the price of one piece in hundredths of the
+/// Costs are in whole kyat. `cost_cents` is the price of one piece in hundredths of the
 /// currency it was bought in, and `rate_milli` is kyat for one baht in thousandths.
 /// `value` is what the pieces still in a batch cost, so no kyat is lost to rounding.
 const SCHEMA: &str = "
@@ -112,8 +112,25 @@ UPDATE comeback SET refund_cents = refund * 100;
 UPDATE sale SET due_cents = total * 100, received_cents = received * 100 WHERE total IS NOT NULL;
 ";
 
+/// Since 0.7.0 selling prices and delivery fees are in hundredths of a baht. `item.price` is
+/// the old price in kyat; nobody can know the right price in baht, so the shop writes it again.
+/// `sale_line.price` of a paid sale only says how the money is shared between its lines.
+/// Open orders are turned into baht at the last rate; without any rate they are cancelled.
+const PRICES_IN_BAHT: &str = "
+ALTER TABLE item ADD COLUMN price_thb INTEGER CHECK (price_thb >= 0);
+ALTER TABLE sale ADD COLUMN fee_thb INTEGER;
+ALTER TABLE taken ADD COLUMN write_off_id INTEGER REFERENCES write_off(id);
+UPDATE sale SET status = 'cancelled', closed_at = unixepoch()
+	WHERE status = 'open' AND NOT EXISTS (SELECT 1 FROM rate);
+UPDATE sale SET rate_milli = (SELECT buy_milli FROM rate ORDER BY id DESC LIMIT 1) WHERE status = 'open';
+UPDATE sale SET fee_thb = iif(fee = 0, 0, CAST(round(fee * 100000.0 / rate_milli) AS INTEGER));
+UPDATE sale_line SET price = (SELECT CAST(round(sale_line.price * 100000.0 / s.rate_milli) AS INTEGER)
+	FROM sale s WHERE s.id = sale_id)
+	WHERE sale_id IN (SELECT id FROM sale WHERE status = 'open');
+";
+
 /// The form of the data this program knows.
-const VERSION: i64 = 5;
+const VERSION: i64 = 6;
 
 /// Data of a newer app must not be changed by an older one.
 pub fn not_newer(version: i64) -> Result<()> {
@@ -161,6 +178,9 @@ pub fn prepare(conn: &mut Connection) -> Result<()> {
 	}
 	if version < 4 {
 		work.execute_batch(BOTH_MONEYS)?;
+	}
+	if version < 6 {
+		work.execute_batch(PRICES_IN_BAHT)?;
 	}
 	work.pragma_update(None, "user_version", VERSION)?;
 	Ok(work.commit()?)

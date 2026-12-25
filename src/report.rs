@@ -129,11 +129,9 @@ pub fn report(conn: &Connection, from: &str, to: &str) -> Result<Value> {
 	let returned = sum(
 		"SELECT cost kyat, cost_thb baht, date(at, 'unixepoch', 'localtime') day FROM comeback",
 	)?;
-	let fees = sum(
-		"SELECT fee kyat, CAST(round(fee * 100000.0 / rate_milli) AS INTEGER) baht,
+	let fees = sum("SELECT fee kyat, fee_thb baht,
 			date(closed_at, 'unixepoch', 'localtime') day
-		 FROM sale WHERE status = 'paid' AND fee > 0",
-	)?;
+		 FROM sale WHERE status = 'paid' AND fee > 0")?;
 	let lost = sum(
 		"SELECT cost kyat, cost_thb baht, date(at, 'unixepoch', 'localtime') day FROM write_off",
 	)?;
@@ -167,8 +165,18 @@ pub fn report(conn: &Connection, from: &str, to: &str) -> Result<Value> {
 		 (SELECT * FROM expense WHERE day BETWEEN ? AND ? ORDER BY day DESC, id DESC)",
 		&[&from, &to],
 	)?;
+	let outs = json_of(
+		conn,
+		"SELECT json_group_array(json_object('id', id, 'day', day, 'name', name, 'qty', qty, 'reason', reason,
+			'kyat', cost, 'baht', cost_thb, 'can_undo', can_undo)) FROM
+		 (SELECT w.*, date(w.at, 'unixepoch', 'localtime') day, i.name || iif(i.size = '', '', ', ' || i.size)
+			|| iif(i.colour = '', '', ', ' || i.colour) name,
+			EXISTS (SELECT 1 FROM taken WHERE write_off_id = w.id) can_undo
+		  FROM write_off w JOIN item i ON i.id = w.item_id WHERE day BETWEEN ? AND ? ORDER BY w.id DESC)",
+		&[&from, &to],
+	)?;
 	Ok(json!({
-		"pieces": pieces, "received": received, "cost": cost, "goods": goods, "fees": fees,
+		"outs": outs, "pieces": pieces, "received": received, "cost": cost, "goods": goods, "fees": fees,
 		"spent": spent, "lost": lost, "gain": gain, "put_in": put_in, "bought": bought, "shelf": shelf,
 		"cash": received.plus(fees).minus(spent).minus(bought), "expenses": expenses,
 	}))
@@ -202,11 +210,11 @@ mod tests {
 			&mut conn,
 			&from(
 				json!({ "seller": "a", "key": "o", "lines": [{ "item_id": 1, "qty": 3 }],
-			"delivery": { "address": "x", "fee": 3000 } }),
+			"delivery": { "address": "x", "fee": 2000 } }),
 			),
 		)
 		.unwrap();
-		pay(&mut conn, sale, &from(json!({ "currency": "MMK", "due_cents": 6_300_000, "received_cents": 6_300_000, "rate_milli": null }))).unwrap();
+		pay(&mut conn, sale, &from(json!({ "currency": "MMK", "due_cents": 6_300_000, "received_cents": 6_300_000, "rate_milli": 150_000 }))).unwrap();
 		give_back(&mut conn, 1, 1, 0).unwrap();
 		write_off(&mut conn, 1, 1, "Lost").unwrap();
 		for (table, column) in [
