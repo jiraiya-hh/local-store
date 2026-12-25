@@ -1,10 +1,10 @@
 // Takes the pictures of the manual from the real app, with made-up goods.
-// Usage: cargo build && node manual/pictures.mjs   (needs Chromium and cwebp or Python with PIL)
+// Usage: cargo build && node tests/manual-pictures.mjs   (needs Chromium and cwebp or Python with PIL)
 import { spawn, execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
-import { chromium, open, until } from "../tests/browser.mjs";
+import { chromium, open, until } from "./browser.mjs";
 
 const folder = mkdtempSync(join(homedir(), "local-store-manual-")), port = 18090, main = `http://localhost:${port}`;
 const shop = spawn("target/debug/local-store", ["--folder", folder, "--port", port], { stdio: "ignore" });
@@ -48,7 +48,7 @@ try {
 	await page.tap("ပစ္စည်း ထည့်ရန်");
 	for (const [label, value] of [["ပစ္စည်း", "ရှပ်အင်္ကျီ"], ["ကုဒ်", "A12"], ["ဆိုဒ်", "M"], ["အရောင်", "အပြာ"], ["အရေအတွက်", "20"], ["ဝယ်ပေးရငွေ", "260000"], ["ဘယ်လောက်", "all"], ["၁ ထည် ရောင်းဈေး", "150"]]) await page.fill(label, value);
 	await shot("buy"); await page.run(`document.querySelector("dialog").scrollTop = 9999`); await shot("buy2"); await close();
-	await page.choose(resolve("manual/stock-example.xlsx")); await page.sees("မထည့်မီ စစ်ပါ"); await shot("import"); await close();
+	await page.choose(resolve("docs/stock-example.xlsx")); await page.sees("မထည့်မီ စစ်ပါ"); await shot("import"); await close();
 	await page.tap("စာရင်း"); await page.sees("ရောင်းပြီး"); await page.run("scrollTo(0, 0)"); await shot("write");
 	await page.tap("ဆိုင်စားရိတ်"); await page.fill("ငွေပမာဏ", "20000"); await shot("spend"); await page.tap("သိမ်းရန်"); await page.sees("ဆိုင်ခန်းခ");
 	await page.tap("ပျက်စီး၊ ပျောက်ဆုံး"); await shot("lost"); await page.tap("သိမ်းရန်"); await until("lost", () => page.run(`document.querySelectorAll("#outs button").length === 1`));
@@ -65,7 +65,7 @@ try {
 import glob, os, sys
 from PIL import Image
 for f in glob.glob(sys.argv[1] + "/*.png"):
-    Image.open(f).convert("RGB").save("manual/pictures/" + os.path.basename(f)[:-4] + ".webp", quality=82)
+    Image.open(f).convert("RGB").save("docs/pictures/" + os.path.basename(f)[:-4] + ".webp", quality=82)
 `, folder], { stdio: "inherit" });
 	console.log("The pictures are ready.");
 } finally {

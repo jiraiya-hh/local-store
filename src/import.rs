@@ -698,7 +698,7 @@ mod tests {
 	fn the_example_file_is_good() {
 		for file in [
 			&include_bytes!("../examples/stock-example.xlsx")[..],
-			include_bytes!("../manual/stock-example.xlsx"),
+			include_bytes!("../docs/stock-example.xlsx"),
 		] {
 			let mut conn = in_memory();
 			let p = preview(&conn, file).unwrap();
