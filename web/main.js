@@ -483,21 +483,25 @@ function drawMoney(r) {
 		...[cents === null && line(tr("Some purchases, sales or expenses have no baht rate. Save the rate in Rate, and write it when you add stock."), "bad"),
 			cents !== null && kyat >= 0 && cents < 0 && line(tr("You have more kyat than before, but it buys fewer baht. Your prices may be too low to buy the same stock again."), "bad")].filter(Boolean),
 		h("table", { class: "sheet" }, head(tr("How it comes together")), row(tr("{0} pieces sold", r.pieces.toLocaleString("en-US")), r.received), row(tr("What they had cost"), r.cost, -1),
-			row(tr("Delivery fees from customers"), r.fees), row(tr("Shop expenses"), r.spent, -1), row(tr("Damaged, lost, own use"), r.lost, -1), row(word(kyat), r.gain, 1, "total")),
+			row(tr("Delivery fees from customers"), r.fees), row(tr("Shop expenses"), r.spent, -1), row(tr("Damaged or lost"), r.lost, -1), row(word(kyat), r.gain, 1, "total"),
+			...(r.own.kyat ? [row(tr("Own use"), r.own, -1), row(tr("Left after own use"), r.left, 1, "total")] : [])),
 		h("table", { class: "sheet" }, head(tr("Invested")), row(tr("New stock bought in this time"), r.bought), row(tr("Stock in the store now, at cost"), r.shelf)),
 		line(tr("Money in minus money out in this time: {0}. Below zero is normal after buying stock: that money is in the clothes.", costText(r.cash)), "soft"));
-	$("expenses").replaceChildren(...r.expenses.map((e) => {
+	const own = (e) => e.kind === "Own use";
+	const spentCard = (e) => {
 		const remove = h("button", { class: "danger", onclick: () => change(remove, `expense/${e.id}/remove`, {}) }, tr("Remove"));
 		return h("div", { class: "card" }, h("div", { class: "top" }, h("span", {}, e.note ? `${tr(e.kind)}: ${e.note}` : tr(e.kind)), h("span", {}, amount(e.currency, e.cents))),
 			h("div", { class: "actions", style: "align-items:center;justify-content:space-between" }, h("span", { class: "soft" }, e.day), remove));
-	}));
-	if (!r.expenses.length) $("expenses").append(line(tr("None in this time."), "soft"));
-	$("outs").replaceChildren(...r.outs.map((o) => {
+	};
+	const spent = r.expenses.filter((e) => !own(e)), taken = r.expenses.filter(own);
+	$("expenses").replaceChildren(...spent.map(spentCard));
+	if (!spent.length) $("expenses").append(line(tr("None in this time."), "soft"));
+	$("outs").replaceChildren(...taken.map(spentCard), ...r.outs.map((o) => {
 		const remove = h("button", { class: "danger", onclick: () => change(remove, `out/${o.id}/remove`, {}) }, tr("Remove"));
 		return h("div", { class: "card" }, h("div", { class: "top" }, h("span", {}, tr("{0} × {1}", o.qty, o.name)), h("span", {}, o.baht === null ? ks(o.kyat) : baht(o.baht))),
 			h("div", { class: "actions", style: "align-items:center;justify-content:space-between" }, h("span", { class: "soft" }, `${tr(o.reason)}, ${o.day}`), o.can_undo === 1 && remove));
 	}));
-	if (!r.outs.length) $("outs").append(line(tr("None in this time."), "soft"));
+	if (!r.outs.length && !taken.length) $("outs").append(line(tr("None in this time."), "soft"));
 }
 
 async function loadMoney() {
@@ -509,12 +513,14 @@ async function loadMoney() {
 	if ($("from").value === from && $("to").value === to) drawMoney(r);
 }
 
-function spendDialog() {
-	dialog(tr("Add an expense"), (close) => {
-		const [kind, kindBox] = choice(tr("For"), Object.fromEntries(EXPENSES.map((k) => [k, tr(k)])));
+/** A shop expense, or money the owner takes. */
+function spendDialog(own) {
+	dialog(own ? tr("Own use") : tr("Add an expense"), (close) => {
+		const [kind, kindBox] = choice(tr("For"), Object.fromEntries((own ? ["Own use"] : EXPENSES).map((k) => [k, tr(k)])));
+		kindBox.hidden = own;
 		const [note, noteBox] = field(tr("Note, if you like"), { maxLength: 100 });
 		const [cost, costBox] = field(tr("Amount"), { inputmode: "decimal" });
-		const [currency, currencyBox] = choice(tr("in"), { MMK: tr("Kyat"), THB: tr("Baht") });
+		const [currency, currencyBox] = choice(tr("in"), { MMK: tr("Kyat"), THB: tr("Baht") }, own ? "THB" : "MMK");
 		const [day, dayBox] = field(tr("Day"), { type: "date", value: dayText(new Date()) });
 		const key = newKey();
 		const save = h("button", { class: "main", onclick: async () => {
@@ -522,7 +528,7 @@ function spendDialog() {
 			if (await change(save, "expense", { key, day: day.value, kind: kind.value, note: note.value, currency: currency.value, cents: number(cost, 100) })) close();
 		} }, tr("Save"));
 		return [h("div", { class: "row" }, kindBox), h("div", { class: "row" }, costBox, currencyBox), h("div", { class: "row" }, dayBox), h("div", { class: "row" }, noteBox),
-			line(tr("Buying stock is not an expense here: use Add stock."), "soft"), save];
+			line(own ? tr("This is not a loss of the shop. The report shows it after the gain.") : tr("Buying stock is not an expense here: use Add stock."), "soft"), save];
 	});
 }
 
@@ -550,7 +556,7 @@ function outDialog(title, reasons) {
 			if (await change(save, `item/${item.value}/out`, { qty: number(qty), reason: why.value })) close();
 		} }, tr("Save"));
 		return [h("div", { class: "row" }, findBox), h("div", { class: "row" }, itemBox), h("div", { class: "row" }, qtyBox, whyBox),
-			line(tr("The pieces leave the stock, and what they cost counts as a loss."), "soft"), save];
+			line(reasons.includes("Lost") ? tr("The pieces leave the stock, and what they cost counts as a loss.") : tr("This is not a loss of the shop. The report shows it after the gain."), "soft"), save];
 	});
 }
 
@@ -578,9 +584,11 @@ const showMoney = () => loadMoney().catch((e) => toast(e.message));
 for (const b of $("tabs").children) b.onclick = () => { openTab(b.value); scrollTo(0, 0); showMoney(); };
 for (const b of $("spans").children) b.onclick = () => { span = b.value; showMoney(); };
 $("from").onchange = $("to").onchange = () => { span = ""; showMoney(); };
-$("spend").onclick = spendDialog;
+$("spend").onclick = () => spendDialog(false);
 $("lose").onclick = () => outDialog(tr("Damaged or lost"), ["Damaged", "Lost"]);
-$("own").onclick = () => outDialog(tr("Own use"), ["Own use or gift"]);
+$("own").onclick = () => dialog(tr("Own use"), (close) => [h("div", { class: "row" },
+	h("button", { class: "main", onclick: () => { close(); spendDialog(true); } }, tr("Cash")),
+	h("button", { class: "main", onclick: () => { close(); outDialog(tr("Own use"), ["Own use or gift"]); } }, tr("Clothes")))]);
 $("new").onclick = () => { if (all) location.href = `/#${all.code}`; };
 $("buy").onclick = () => buyDialog(null);
 $("import").onclick = importHelp;

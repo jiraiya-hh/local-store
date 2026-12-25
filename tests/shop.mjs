@@ -118,8 +118,12 @@ try {
 	// Two pieces are lost by mistake and come back; one is really taken home.
 	await tablet.tap("Damaged or lost"); await tablet.fill("Pieces", "2"); await tablet.fill("What happened", "Lost"); await tablet.tap("Save"); await tablet.sees("Lost, 20");
 	await tablet.run(`document.querySelector("#outs button").click()`); await tablet.sees("Gain 16,160 Ks");
-	await tablet.tap("Own use"); await tablet.picture("own.png"); await tablet.tap("Save"); await tablet.sees("Own use or gift, 20"); await tablet.sees("−13,");
-	await tablet.run(`document.querySelector("#outs button").click()`); await tablet.sees("Gain 16,160 Ks");
+	await tablet.tap("Own use"); await tablet.picture("own.png"); await tablet.tap("Clothes"); await tablet.tap("Save"); await tablet.sees("Own use or gift, 20");
+	await tablet.tap("Own use"); await tablet.tap("Cash"); await tablet.fill("Amount", "50"); await tablet.tap("Save"); await tablet.sees("50 baht");
+	// The gain stays; 82.31 - 50 - the shirt's 103.85 (its batch: 1,038.46 for ten).
+	await tablet.sees("Left after own use"); await tablet.sees("Gain 16,160 Ks"); await tablet.sees("−71.5"); await tablet.picture("own2.png");
+	for (const left of [1, 0]) { await tablet.run(`document.querySelector("#outs button").click()`); await until("removed", () => tablet.run(`document.querySelectorAll("#outs button").length === ${left}`)); }
+	await tablet.sees("Gain 16,160 Ks");
 	await tablet.tap("Last month"); await tablet.sees("0 pieces sold"); await tablet.sees("None in this time");
 	// The same screens in Burmese: no English left, nothing wider than the phone.
 	const plainScreen = async (page, name) => {
@@ -137,6 +141,7 @@ try {
 	await tablet.tap("စာရင်း"); await tablet.sees("ရောင်းပြီး 2 ထည်"); await plainScreen(tablet, "money");
 	await tablet.tap("ဆိုင်စားရိတ်"); await plainScreen(tablet, "spend"); await tablet.tap("ပိတ်ရန်");
 	await tablet.tap("ပျက်စီး၊ ပျောက်ဆုံး"); await plainScreen(tablet, "lose"); await tablet.tap("ပိတ်ရန်");
+	await tablet.tap("ကိုယ်တိုင်သုံး"); await tablet.tap("ငွေ"); await plainScreen(tablet, "own"); await tablet.tap("ပိတ်ရန်");
 	await tablet.tap("ဘတ်ဈေး"); await plainScreen(tablet, "rate");
 	await tablet.tap("ဆက်တင်"); await plainScreen(tablet, "setup"); await tablet.tap("မိတ္တူမှ"); await plainScreen(tablet, "restore");
 	await phone.sees("ထည် ကျန်"); await phone.run(`$("deliver").click()`); await plainScreen(phone, "phone");

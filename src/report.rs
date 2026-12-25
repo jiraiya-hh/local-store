@@ -53,7 +53,7 @@ pub fn spend(conn: &Connection, e: &Expense) -> Result<()> {
 	if !is_day(&e.day) {
 		return refuse("Choose the day.");
 	}
-	if !["Rent", "Electricity", "Delivery", "Other"].contains(&e.kind.as_str()) {
+	if !["Rent", "Electricity", "Delivery", "Other", "Own use"].contains(&e.kind.as_str()) {
 		return refuse("Choose what it was for.");
 	}
 	if !(1..=1_000_000_000_000).contains(&e.cents) {
@@ -133,9 +133,20 @@ pub fn report(conn: &Connection, from: &str, to: &str) -> Result<Value> {
 			date(closed_at, 'unixepoch', 'localtime') day
 		 FROM sale WHERE status = 'paid' AND fee > 0")?;
 	let lost = sum(
-		"SELECT cost kyat, cost_thb baht, date(at, 'unixepoch', 'localtime') day FROM write_off",
+		"SELECT cost kyat, cost_thb baht, date(at, 'unixepoch', 'localtime') day FROM write_off
+		 WHERE reason != 'Own use or gift'",
 	)?;
-	let spent = sum("SELECT total kyat, total_thb baht, day FROM expense")?;
+	let spent = sum(
+		"SELECT total kyat, total_thb baht, day FROM expense WHERE kind != 'Own use'",
+	)?;
+	// What the owner takes, in money or clothes, is not a loss of the shop.
+	let own_money = sum(
+		"SELECT total kyat, total_thb baht, day FROM expense WHERE kind = 'Own use'",
+	)?;
+	let own = own_money.plus(sum(
+		"SELECT cost kyat, cost_thb baht, date(at, 'unixepoch', 'localtime') day FROM write_off
+		 WHERE reason = 'Own use or gift'",
+	)?);
 	let bought = sum(
 		"SELECT total kyat, total_thb baht, date(at, 'unixepoch', 'localtime') day FROM batch",
 	)?;
@@ -177,8 +188,8 @@ pub fn report(conn: &Connection, from: &str, to: &str) -> Result<Value> {
 	)?;
 	Ok(json!({
 		"outs": outs, "pieces": pieces, "received": received, "cost": cost, "goods": goods, "fees": fees,
-		"spent": spent, "lost": lost, "gain": gain, "put_in": put_in, "bought": bought, "shelf": shelf,
-		"cash": received.plus(fees).minus(spent).minus(bought), "expenses": expenses,
+		"spent": spent, "lost": lost, "gain": gain, "own": own, "left": gain.minus(own), "put_in": put_in, "bought": bought, "shelf": shelf,
+		"cash": received.plus(fees).minus(spent).minus(own_money).minus(bought), "expenses": expenses,
 	}))
 }
 
@@ -261,6 +272,40 @@ mod tests {
 		assert_eq!(r["cash"]["kyat"], 40_000 + 3_000 - 4_500 - 1_300_000);
 		// What was bought is either sold, lost or on the shelf.
 		assert_eq!(1_300_000, 26_000 + 13_000 + 97 * 13_000);
+	}
+
+	#[test]
+	fn what_the_owner_takes_is_not_a_loss() {
+		let day = "2026-12-10";
+		let mut conn = shop(day);
+		let before = report(&conn, day, day).unwrap();
+		let taken = Expense {
+			kind: "Own use".into(),
+			..expense("own", day, "THB", 5_000)
+		};
+		spend(&conn, &taken).unwrap();
+		write_off(&mut conn, 1, 1, "Own use or gift").unwrap();
+		conn.execute(
+			"UPDATE write_off SET at = (SELECT min(at) FROM write_off)",
+			[],
+		)
+		.unwrap();
+		let r = report(&conn, day, day).unwrap();
+		for same in ["gain", "put_in", "lost", "spent"] {
+			assert_eq!(r[same], before[same], "{same}");
+		}
+		// 50 baht at 150, and a shirt that had cost 100 baht at 130.
+		assert_eq!(r["own"], json!({ "kyat": 7_500 + 13_000, "baht": 15_000 }));
+		let number = |v: &Value| v.as_i64().unwrap();
+		assert_eq!(
+			number(&r["left"]["baht"]),
+			number(&r["gain"]["baht"]) - 15_000
+		);
+		assert_eq!(
+			number(&r["cash"]["baht"]),
+			number(&before["cash"]["baht"]) - 5_000,
+			"a shirt is not money"
+		);
 	}
 
 	#[test]
