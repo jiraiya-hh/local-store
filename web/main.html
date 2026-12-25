@@ -32,6 +32,12 @@
 <div id="outs"></div>
 </section>
 <section id="rate" hidden>
+<h2 data-tr>Baht and kyat calculator</h2>
+<div class="calc" id="sellcalc"><p><b data-tr>ဘတ်ရောင်း ကျပ်ဝယ် (baht to kyat)</b> <span class="soft"></span></p>
+<div class="row"><label><span data-tr>Baht</span><input inputmode="decimal" autocomplete="off"></label><i>=</i><label><span data-tr>Kyat</span><input inputmode="decimal" autocomplete="off"></label></div></div>
+<div class="calc" id="buycalc"><p><b data-tr>ကျပ်ရောင်း ဘတ်ဝယ် (kyat to baht)</b> <span class="soft"></span></p>
+<div class="row"><label><span data-tr>Kyat</span><input inputmode="decimal" autocomplete="off"></label><i>=</i><label><span data-tr>Baht</span><input inputmode="decimal" autocomplete="off"></label></div></div>
+<p class="soft" style="margin-bottom:32px" data-tr>Write on either side. Each way uses its own rate of today.</p>
 <h2 data-tr>Today's rate</h2>
 <form id="rates">
 <div class="row"><label><span data-tr>ကျပ်ရောင်း ဘတ်ဝယ် (you buy baht)</span><input id="buyrate" inputmode="decimal" autocomplete="off" placeholder="1 baht = … Ks"></label></div>
@@ -39,6 +45,7 @@
 <p id="rateold" class="soft"></p>
 <button class="main" data-tr>Save</button>
 </form>
+<div id="compare"></div>
 <p class="soft" style="margin-top:24px" data-tr>Stock you bought earlier keeps the rate you paid then. Today's rate is used for new sales, new stock and expenses.</p>
 </section>
 <section id="setup" hidden>

@@ -106,10 +106,32 @@ try {
 	for (const left of [1, 0]) { await tablet.run(`document.querySelector("#outs button").click()`); await until("removed", () => tablet.run(`document.querySelectorAll("#outs button").length === ${left}`)); }
 	await tablet.sees("Gain 16,160 Ks");
 	await tablet.tap("Last month"); await tablet.sees("0 pieces sold"); await tablet.sees("None in this time");
+	// A coat nobody had entered: the seller adds and sells it, the owner writes its cost later.
+	await phone.run("load()"); await phone.run(`$("find").value = "Coat"; draw()`); await phone.sees("Nothing found."); await phone.tap("Not in the list?");
+	await phone.tap("Add to this order"); await phone.sees("Write the item, its price");
+	await phone.fill("Selling price of one", "300"); await phone.fill("Pieces to sell", "2"); await phone.fill("More of it left", "3"); await phone.picture("unlisted.png");
+	await phone.tap("Add to this order"); await phone.sees("2 × Coat"); await phone.picture("added.png");
+	await phone.tap("Not in the list?"); await phone.tap("Send 600 baht"); await phone.sees("Tap Add to this order first"); await phone.tap("Close"); await phone.tap("Send 600 baht"); await phone.sees("arrived"); await phone.sees("3 left");
+	await phone.tap("Not in the list?"); await phone.fill("Item", "coat"); await phone.fill("Selling price of one", "300"); await phone.tap("Add to this order"); await phone.sees("already there"); await phone.tap("Close");
+	await tablet.tap("Orders (3)"); await tablet.sees("2 × Coat"); await tablet.run(`[...document.querySelectorAll("#open .card")].at(-1).querySelector("button").click()`);
+	await tablet.tap("Exact money"); await tablet.tap("Paid"); await tablet.sees("Orders (2)");
+	await tablet.tap("Money"); await tablet.tap("This month"); await tablet.sees("2 pieces have no cost yet"); await tablet.sees("Gain 682.31 baht"); await tablet.picture("nocost.png");
+	await tablet.tap("Stock"); await tablet.sees("The cost is not written yet"); await tablet.picture("nocost2.png"); await tablet.tap("Write what it cost");
+	await tablet.fill("Price you paid for one", "100"); await tablet.fill("in", "THB"); await tablet.sees("You gain 200 baht on each piece"); await tablet.picture("cost.png"); await tablet.tap("Save"); await tablet.sees("The gain is counted again");
+	await tablet.tap("Money"); await tablet.sees("Gain 482.31 baht"); assert.ok(!(await tablet.run("document.body.innerText")).includes("no cost yet"));
+	// The calculator: baht are sold at 148 and bought at 150. Then the baht gets cheaper.
+	await tablet.tap("Rate"); await tablet.fill("ကျပ်ရောင်း", "150"); await tablet.fill("ဘတ်ရောင်း", "152"); await tablet.sees("Did you mix up the two?");
+	await tablet.fill("ဘတ်ရောင်း", "148"); await tablet.tap("Save"); await tablet.sees("sell 148");
+	const calc = (id, side, value) => tablet.run(`(() => { const i = $("${id}").querySelectorAll("input"); i[${side}].value = "${value}"; i[${side}].oninput(); return i[${1 - side}].value; })()`);
+	assert.deepEqual([await calc("sellcalc", 0, "1,000"), await calc("sellcalc", 1, "74000"), await calc("buycalc", 0, "၁၀၀၀၀၀"), await calc("buycalc", 1, "10.5"), await calc("buycalc", 1, "")], ["148,000", "500", "666.67", "1,575", ""]);
+	await calc("buycalc", 0, "100000"); await calc("sellcalc", 0, "300"); await tablet.picture("calc.png");
+	await tablet.fill("ကျပ်ရောင်း", "120"); await tablet.fill("ဘတ်ရောင်း", "118"); await tablet.sees("A good time to buy baht"); await tablet.sees("before 666.67 baht, now 833.33 baht"); await tablet.sees("148 → 118 (−30 Ks, −20.3%)"); await tablet.sees("do not change yet");
+	assert.equal(await tablet.run(`$("buycalc").querySelectorAll("input")[1].value`), "833.33", "a rate being written counts at once");
+	await tablet.run("scrollTo(0, 9999)"); await tablet.picture("compare.png");
 	// The same screens in Burmese: no English left, nothing wider than the phone.
 	const plainScreen = async (page, name) => {
 		const [english, wide] = JSON.parse(await page.run(`JSON.stringify([[...new Set(document.body.innerText.match(/[A-Za-z]{3,}/g))], document.documentElement.scrollWidth > innerWidth || [...document.querySelectorAll("button")].some((b) => b.offsetParent && b.scrollWidth > b.clientWidth + 1)])`));
-		const left = english.filter((w) => !["English", "Excel", "CSV", "ROI", "Aung", "Shirt", "shirt", "Blue", "Red", "Trousers", "Black", "Mya", "Mandalay", "December", "xlsx", "Text", "app"].includes(w));
+		const left = english.filter((w) => !["English", "Excel", "CSV", "ROI", "Aung", "Shirt", "shirt", "Blue", "Coat", "Red", "Trousers", "Black", "Mya", "Mandalay", "December", "xlsx", "Text", "app"].includes(w));
 		await page.picture(`my-${name}.png`); if (left.length) console.log(await page.run("document.body.innerText")); assert.deepEqual([name, left, wide], [name, [], false]);
 	};
 	await tablet.tap("Set-up"); await tablet.tap("မြန်မာ"); await tablet.tap("အော်ဒါ (2)"); await phone.run("load()"); await phone.tap("မြန်မာ"); await tablet.sees("အော်ဒါ");
@@ -119,12 +141,12 @@ try {
 	await tablet.tap("ပစ္စည်း ထည့်ရန်"); await plainScreen(tablet, "buy"); await tablet.tap("ပိတ်ရန်");
 	await tablet.tap("Excel"); await plainScreen(tablet, "help"); await tablet.tap("ပိတ်ရန်");
 	await tablet.tap("ဖွင့်ရန်"); await plainScreen(tablet, "item"); await tablet.tap("ပိတ်ရန်");
-	await tablet.tap("စာရင်း"); await tablet.sees("ရောင်းပြီး 2 ထည်"); await plainScreen(tablet, "money");
+	await tablet.tap("စာရင်း"); await tablet.sees("ရောင်းပြီး 4 ထည်"); await plainScreen(tablet, "money");
 	await tablet.tap("ဆိုင်စားရိတ်"); await plainScreen(tablet, "spend"); await tablet.tap("ပိတ်ရန်");
 	await tablet.tap("ပျက်စီး၊ ပျောက်ဆုံး"); await plainScreen(tablet, "lose"); await tablet.tap("ပိတ်ရန်");
 	await tablet.tap("ကိုယ်တိုင်သုံး"); await tablet.tap("ငွေ"); await plainScreen(tablet, "own"); await tablet.tap("ပိတ်ရန်");
-	await tablet.tap("ဘတ်ဈေး"); await plainScreen(tablet, "rate");
+	await tablet.tap("ဘတ်ဈေး"); await tablet.fill("ကျပ်ရောင်း", "120"); await tablet.fill("ဘတ်ရောင်း", "125"); await tablet.sees("လွဲထည့်မိလား"); await plainScreen(tablet, "rate");
 	await tablet.tap("ဆက်တင်"); await plainScreen(tablet, "setup"); await tablet.tap("မိတ္တူမှ"); await plainScreen(tablet, "restore");
-	await phone.sees("ထည် ကျန်"); await phone.run(`$("deliver").click()`); await plainScreen(phone, "phone");
+	await phone.sees("ထည် ကျန်"); await phone.run(`$("deliver").click()`); await plainScreen(phone, "phone"); await phone.tap("စာရင်းထဲ မရှိသေးလျှင်"); await plainScreen(phone, "unlisted");
 	console.log("The shop works.");
 } finally { shop.kill(); browser.kill(); }

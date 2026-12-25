@@ -16,6 +16,11 @@ Selling prices and delivery fees are in baht; stock is bought in kyat or baht, a
 turns one into the other. A customer may still pay in kyat.
 **Money** takes shop expenses and pieces that were damaged or lost. What the owner takes, in cash or clothes, is shown after the gain. It shows gain or loss and ROI for any dates, in baht and kyat, with shop expenses.
 
+An item nobody had entered yet can be added and sold in one go, also on an order phone. Its cost is
+written later on the main device; until then the report says that the gain is too high.
+**Rate** has a calculator for baht and kyat, and compares today's rate with the last one, as in
+[baht-kyat](https://github.com/jiraiya-hh/baht-kyat).
+
 Every device can switch between English and Burmese: Set-up on the main device, at the top on an order phone.
 At first it follows the language of the device. All Burmese words are in `web/words.js`; to correct one,
 change only its right side. The few Android notification texts are in `android/res/values-my/texts.xml`.

@@ -2,6 +2,7 @@
 
 use crate::db::{json_of, share, to_baht, to_kyat};
 use crate::error::{refuse, Result};
+use crate::late::{self, Unlisted};
 use crate::stock;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
@@ -20,6 +21,9 @@ pub struct Order {
 	/// Made by the phone, so an order sent twice is saved once.
 	pub key: String,
 	pub lines: Vec<Wanted>,
+	/// Items the seller did not find in the list.
+	#[serde(default)]
+	pub unlisted: Vec<Unlisted>,
 	#[serde(default)]
 	pub delivery: Option<Delivery>,
 }
@@ -69,7 +73,7 @@ pub fn place(conn: &mut Connection, order: &Order) -> Result<i64> {
 		}
 		*wanted.entry(line.item_id).or_insert(0) += line.qty;
 	}
-	if wanted.is_empty() {
+	if wanted.is_empty() && order.unlisted.is_empty() {
 		return refuse("Choose at least one item.");
 	}
 	let (deliver, address, fee) = match &order.delivery {
@@ -104,6 +108,16 @@ pub fn place(conn: &mut Connection, order: &Order) -> Result<i64> {
 			"INSERT INTO sale_line (sale_id, item_id, name, price, qty) VALUES (?, ?, ?, ?, ?)",
 			params![id, item, name, price, qty],
 		)?;
+	}
+	// After the listed ones: when all listed pieces are taken, there may still be more in the shop.
+	for (n, new) in order.unlisted.iter().enumerate() {
+		let item = late::add(&work, &format!("{}/{n}", order.key), new)?;
+		let sql = format!(
+			"INSERT INTO sale_line (sale_id, item_id, name, price, qty)
+			 SELECT ?, i.id, {}, ?, ? FROM item i WHERE i.id = ?",
+			stock::FULL_NAME
+		);
+		work.execute(&sql, params![id, new.price, new.qty, item])?;
 	}
 	work.commit()?;
 	Ok(id)

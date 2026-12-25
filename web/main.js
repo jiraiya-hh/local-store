@@ -367,6 +367,36 @@ async function readBackup() {
 	});
 }
 
+/** What a piece had cost that a seller added while selling. */
+function costDialog(item, b) {
+	dialog([item.name, details(item)].filter(Boolean).join(", "), (close) => {
+		const old = b.cost_state === 2;
+		const [paid, paidBox] = field(tr("Price you paid for one piece"), { inputmode: "decimal", value: old ? String(b.goods_cents / b.qty / 100) : "" });
+		const [money, moneyBox] = choice(tr("in"), { MMK: tr("Kyat"), THB: tr("Baht") }, b.currency);
+		const [rate, rateBox] = field("", { inputmode: "decimal", value: old ? String(b.baht_milli / 1000) : rateField(money.value) });
+		const result = h("div", { role: "status" });
+		const read = () => ({ currency: money.value, cents: number(paid, 100), rate_milli: number(rate, 1000) });
+		const show = () => {
+			rateBox.firstChild.textContent = money.value === "THB" ? tr("ကျပ်ရောင်း ဘတ်ဝယ်, when you paid: 1 baht = … Ks") : tr("ဘတ်ရောင်း ကျပ်ဝယ်, on the day you bought: 1 baht = … Ks");
+			const p = read();
+			result.replaceChildren();
+			if (p.cents === null || !p.rate_milli) return;
+			const cost = costOf({ ...p, goods_cents: p.cents }, 0), each = Math.round(cost.baht);
+			result.append(line(tr("One piece: {0}", costText(cost))));
+			if (item.price !== null) result.append(line(item.price < each ? tr("You lose {0} on each piece.", baht(each - item.price)) : tr("You gain {0} on each piece.", baht(item.price - each)), item.price < each ? "bad" : "good"));
+		};
+		money.onchange = () => { rate.value = rateField(money.value); show(); };
+		paid.oninput = rate.oninput = show;
+		const save = h("button", { class: "main", onclick: async () => {
+			const p = read();
+			if (p.cents === null || !p.rate_milli) { toast(tr("Write the price and the rate.")); return; }
+			if (await change(save, `batch/${b.id}/cost`, p)) { close(); toast(tr("Saved. The gain is counted again, also for pieces already sold.")); }
+		} }, tr("Save"));
+		show();
+		return [line(tr("Add your transport and other costs for one piece to the price."), "soft"), h("div", { class: "row" }, paidBox, moneyBox), h("div", { class: "row" }, rateBox), result, save];
+	});
+}
+
 const REASONS = ["Damaged", "Lost", "Own use or gift"];
 function itemDialog(id) {
 	const item = stock.find((i) => i.id === id);
@@ -390,9 +420,10 @@ function itemDialog(id) {
 		const batches = item.batches.map((b) => {
 			const remove = h("button", { class: "danger", onclick: async () => { if (await change(remove, `batch/${b.id}/remove`, {})) close(); } }, tr("Entered by mistake: remove"));
 			const price_paid = amount(b.currency, b.goods_cents), goods = b.currency === "THB" ? tr("{0} at {1}", price_paid, rateText(b.rate_milli)) : price_paid;
+			const write = b.cost_state > 0 && h("button", { class: b.cost_state === 1 ? "main" : "", onclick: () => { close(); costDialog(item, b); } }, b.cost_state === 1 ? tr("Write what it cost") : tr("Correct the cost"));
 			return h("div", { class: "card" }, line(tr("{0}: {1} pieces, {2} left", clock(b.at), b.qty, b.remaining)),
-				line(tr("{0}. Together {1}.", b.extra ? tr("{0}, other costs {1}", goods, ks(b.extra)) : goods, costText({ kyat: b.total, baht: b.total_thb })), "soft"),
-				b.remaining === b.qty && remove);
+				b.cost_state === 1 ? line(tr("Added while selling. The cost is not written yet."), "bad") : line(tr("{0}. Together {1}.", b.extra ? tr("{0}, other costs {1}", goods, ks(b.extra)) : goods, costText({ kyat: b.total, baht: b.total_thb })), "soft"),
+				h("div", { class: "actions" }, write, b.remaining === b.qty && remove));
 		});
 		return [h("p", {}, h("button", { class: "main", onclick: () => { close(); buyDialog(item); } }, tr("Buy more"))),
 			h("div", { class: "row", style: "align-items:end" }, priceBox, save), outBox, h("div", { class: "actions", style: "margin-bottom:24px" }, why),
@@ -409,14 +440,16 @@ function drawStock() {
 	const pieces = stock.reduce((sum, i) => sum + i.pieces, 0), value = stock.reduce((sum, i) => sum + i.value, 0);
 	const known = stock.every((i) => !i.pieces || i.value_thb !== null), cents = known ? stock.reduce((sum, i) => sum + (i.value_thb || 0), 0) : null;
 	$("worth").textContent = tr("In stock: {0} pieces, bought for {1}", pieces.toLocaleString("en-US"), costText({ kyat: value, baht: cents }));
-	const found = stock.filter((i) => matches(i, wanted));
+	// Items that wait for their cost come first.
+	const found = stock.filter((i) => matches(i, wanted)).sort((a, b) => (b.no_cost > 0) - (a.no_cost > 0));
 	$("list").replaceChildren(...found.map((i) => h("div", { class: "card" },
 		h("div", { class: "top" }, h("span", {}, [i.name, details(i)].filter(Boolean).join(", ")), h("span", { class: i.pieces ? "" : "bad" }, i.pieces ? tr("{0} left", i.pieces) : tr("Sold out"))),
 		i.code && line(tr("Code {0}", i.code), "soft"), i.free < i.pieces && line(tr("{0} in open orders", i.pieces - i.free), "soft"),
 		i.price === null ? line(tr("Prices are in baht now. Tap Open and write the price. It was {0}.", ks(i.old_price)), "bad")
-			: line(i.pieces ? tr("Selling at {0}, cost {1}", baht(i.price), costText({ kyat: i.value, baht: i.value_thb }, i.pieces)) : tr("Selling at {0}", baht(i.price))),
+			: line(i.pieces && !i.no_cost ? tr("Selling at {0}, cost {1}", baht(i.price), costText({ kyat: i.value, baht: i.value_thb }, i.pieces)) : tr("Selling at {0}", baht(i.price))),
+		i.no_cost > 0 && line(tr("The cost is not written yet."), "bad"),
 		i.again !== null && i.price !== null && line(i.again > i.price ? tr("Buying again today: {0}. Your price is too low.", baht(i.again)) : tr("Buying again today: {0}", baht(i.again)), i.again > i.price ? "bad" : "soft"),
-		h("div", { class: "actions" }, h("button", { onclick: () => itemDialog(i.id) }, tr("Open"))))));
+		h("div", { class: "actions" }, h("button", { onclick: () => itemDialog(i.id) }, tr("Open")), i.no_cost > 0 && h("button", { class: "main", onclick: () => costDialog(i, i.batches[0]) }, tr("Write what it cost"))))));
 	if (!found.length) $("list").append(line(stock.length ? tr("Nothing found.") : tr("No stock yet. Tap Add stock."), "soft"));
 }
 
@@ -437,6 +470,7 @@ function draw() {
 	$("closed").replaceChildren(...closed.map(saleCard));
 	$("rateold").textContent = !all.rate ? "" : all.rate.sell_milli ? tr("Last saved {0}: buy {1}, sell {2}", clock(all.rate.at), rateText(all.rate.buy_milli), rateText(all.rate.sell_milli))
 		: tr("Last saved {0}: buy {1}", clock(all.rate.at), rateText(all.rate.buy_milli));
+	drawRates();
 	const { backup } = all;
 	const last = backup.at ? tr("Last backup: {0}, to {1}", clock(backup.at), said(backup.to)) : tr("There is no backup outside this device yet.");
 	$("backupstate").textContent = last;
@@ -480,7 +514,8 @@ function drawMoney(r) {
 		h("p", { class: kyat < 0 ? "bad" : "good", style: "font-size:19px" }, `${word(kyat)} ${ks(Math.abs(kyat))}`),
 		...[(r.put_in.baht > 0 || r.put_in.kyat > 0) && h("p", { style: "margin-bottom:16px" }, h("b", {}, tr("ROI {0} in baht, {1} in kyat", roi(cents, r.put_in.baht), roi(kyat, r.put_in.kyat))),
 			h("span", { class: "soft", style: "display:block" }, cents !== null && r.put_in.baht > 0 ? tr("100 baht put into what you sold, and into expenses and losses, came back as {0}.", Math.round(100 + cents * 100 / r.put_in.baht)) : ""))].filter(Boolean),
-		...[cents === null && line(tr("Some purchases, sales or expenses have no baht rate. Save the rate in Rate, and write it when you add stock."), "bad"),
+		...[r.no_cost > 0 && line(tr("{0} pieces have no cost yet, so the real gain is smaller. Open Stock and write what they cost.", r.no_cost), "bad"),
+			cents === null && line(tr("Some purchases, sales or expenses have no baht rate. Save the rate in Rate, and write it when you add stock."), "bad"),
 			cents !== null && kyat >= 0 && cents < 0 && line(tr("You have more kyat than before, but it buys fewer baht. Your prices may be too low to buy the same stock again."), "bad")].filter(Boolean),
 		h("table", { class: "sheet" }, head(tr("How it comes together")), row(tr("{0} pieces sold", r.pieces.toLocaleString("en-US")), r.received), row(tr("What they had cost"), r.cost, -1),
 			row(tr("Delivery fees from customers"), r.fees), row(tr("Shop expenses"), r.spent, -1), row(tr("Damaged or lost"), r.lost, -1), row(word(kyat), r.gain, 1, "total"),
@@ -560,6 +595,50 @@ function outDialog(title, reasons) {
 	});
 }
 
+/** The rates to count with: those being written now, or else the last saved ones. */
+function ratesNow() {
+	const buy = number($("buyrate"), 1000), sell = number($("sellrate"), 1000), saved = all && all.rate || {};
+	return buy || sell ? { buy_milli: buy || saved.buy_milli, sell_milli: sell || null, before: saved } : { ...saved, before: saved.before || {} };
+}
+// Baht are sold at one rate and bought at the other. Either side may be written; the other one follows.
+const calculators = ["sellcalc", "buycalc"].map((id) => {
+	const inputs = [...$(id).querySelectorAll("input")], [bahtSide, kyatSide] = id === "sellcalc" ? inputs : [...inputs].reverse();
+	let from = null;
+	const show = () => {
+		const { buy_milli, sell_milli } = ratesNow(), rate = id === "sellcalc" && sell_milli || buy_milli || sell_milli;
+		$(id).querySelector("p span").textContent = rate ? tr("1 baht = {0} Ks", rateText(rate)) : tr("Write today's rate below.");
+		if (!from) return;
+		const amount = number(from, 100), other = from === bahtSide ? kyatSide : bahtSide;
+		const text = (n, places) => n.toLocaleString("en-US", { maximumFractionDigits: places });
+		other.value = amount === null || !rate ? "" : from === bahtSide ? text(amount * rate / 100000, 0) : text(amount * 10 / rate, 2);
+	};
+	for (const input of inputs) input.oninput = () => { from = input; show(); };
+	return show;
+});
+
+/** Is it a good day to change money? The earlier rate against the one of now. */
+function drawRates() {
+	for (const show of calculators) show();
+	const now = ratesNow(), { before } = now;
+	const card = (title, old, rate, higherIsGood, words, example) => {
+		if (!old || !rate) return null;
+		const diff = rate - old, sign = diff > 0 ? "+" : diff < 0 ? "−" : "", good = diff !== 0 && diff > 0 === higherIsGood;
+		return h("div", { class: "card" }, line(title, "soft"), line(diff === 0 ? words[2] : good ? words[0] : words[1], diff === 0 ? "" : good ? "good" : "bad"),
+			line(tr("{0} → {1} ({2} Ks, {3}%)", rateText(old), rateText(rate), sign + rateText(Math.abs(diff)), sign + Math.abs(diff * 100 / old).toFixed(1)), "soft"), line(example(old, rate), "soft"));
+	};
+	const cards = [
+		card(tr("ဘတ်ရောင်း ကျပ်ဝယ် (baht to kyat)"), before.sell_milli, now.sell_milli, true,
+			[tr("If you have baht, change them now: you get more kyat."), tr("If there is no hurry, do not change yet: you get fewer kyat."), tr("The rate is the same. Changing gives what it gave before.")],
+			(old, rate) => tr("10,000 baht: before {0}, now {1}", ks(old * 10), ks(rate * 10))),
+		card(tr("ကျပ်ရောင်း ဘတ်ဝယ် (kyat to baht)"), before.buy_milli, now.buy_milli, false,
+			[tr("A good time to buy baht: fewer kyat for more baht."), tr("Think before buying baht: they cost more now."), tr("The rate is the same. Buying costs what it did before.")],
+			(old, rate) => tr("100,000 Ks: before {0}, now {1}", baht(1e10 / old), baht(1e10 / rate))),
+	].filter(Boolean);
+	const swapped = now.sell_milli > now.buy_milli && line(tr("The rate for selling baht is higher than for buying them. Did you mix up the two?"), "bad");
+	$("compare").replaceChildren(...[swapped, cards.length > 0 && h("h2", { style: "margin-top:32px" }, tr("Last time and now")), before.at && cards.length > 0 && line(tr("Last time: {0}", clock(before.at)), "soft"), ...cards].filter(Boolean));
+}
+$("buyrate").oninput = $("sellrate").oninput = drawRates;
+
 async function refresh() {
 	try {
 		[all, stock] = await Promise.all([api("overview"), api("stock")]);
@@ -602,7 +681,7 @@ $("rates").onsubmit = async (e) => {
 	e.preventDefault();
 	const buy_milli = number($("buyrate"), 1000), sell_milli = $("sellrate").value.trim() ? number($("sellrate"), 1000) : null;
 	if (!buy_milli || ($("sellrate").value.trim() && !sell_milli)) { toast(tr("Write how many kyat one baht is.")); return; }
-	if (await change(e.submitter, "rate", { buy_milli, sell_milli })) { $("buyrate").value = $("sellrate").value = ""; toast(tr("Rate saved.")); }
+	if (await change(e.submitter, "rate", { buy_milli, sell_milli })) { $("buyrate").value = $("sellrate").value = ""; drawRates(); toast(tr("Rate saved.")); }
 };
 openTab(sessionStorage.getItem("tab") || "orders");
 refresh();

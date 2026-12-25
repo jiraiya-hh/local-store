@@ -169,6 +169,16 @@ pub fn report(conn: &Connection, from: &str, to: &str) -> Result<Value> {
 		[from, to],
 		|r| r.get(0),
 	)?;
+	// Pieces that went out while nobody had written what they cost.
+	let no_cost: i64 = conn.query_row(
+		"SELECT coalesce(sum(t.qty - t.back_qty), 0) FROM taken t
+		 JOIN batch b ON b.id = t.batch_id AND b.cost_state = 1
+		 LEFT JOIN sale_line l ON l.id = t.line_id LEFT JOIN sale s ON s.id = l.sale_id
+		 LEFT JOIN write_off w ON w.id = t.write_off_id
+		 WHERE date(coalesce(s.closed_at, w.at), 'unixepoch', 'localtime') BETWEEN ? AND ?",
+		[from, to],
+		|r| r.get(0),
+	)?;
 	let expenses = json_of(
 		conn,
 		"SELECT json_group_array(json_object('id', id, 'day', day, 'kind', kind, 'note', note,
@@ -187,7 +197,7 @@ pub fn report(conn: &Connection, from: &str, to: &str) -> Result<Value> {
 		&[&from, &to],
 	)?;
 	Ok(json!({
-		"outs": outs, "pieces": pieces, "received": received, "cost": cost, "goods": goods, "fees": fees,
+		"outs": outs, "pieces": pieces, "no_cost": no_cost, "received": received, "cost": cost, "goods": goods, "fees": fees,
 		"spent": spent, "lost": lost, "gain": gain, "own": own, "left": gain.minus(own), "put_in": put_in, "bought": bought, "shelf": shelf,
 		"cash": received.plus(fees).minus(spent).minus(own_money).minus(bought), "expenses": expenses,
 	}))

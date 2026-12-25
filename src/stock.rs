@@ -124,7 +124,7 @@ pub fn name_of(conn: &Connection, code: &str) -> Result<Option<String>> {
 }
 
 /// Gives all sizes of a name the same code. Without a new code they keep the one they have.
-fn share_code(conn: &Connection, name: &str, code: &str) -> Result<()> {
+pub fn share_code(conn: &Connection, name: &str, code: &str) -> Result<()> {
 	if let Some(owner) = name_of(conn, code)? {
 		if owner.to_lowercase() != name.to_lowercase() {
 			return refuse(format!("The code {code} already belongs to {owner}."));
@@ -358,12 +358,14 @@ pub fn set_rate(conn: &Connection, buy_milli: i64, sell_milli: Option<i64>) -> R
 	Ok(())
 }
 
-/// The last rates written, or null.
+/// The last rates written, or null; `before` are the last ones of an earlier day.
 pub fn rate(conn: &Connection) -> Result<Value> {
 	json_of(
 		conn,
-		"SELECT coalesce((SELECT json_object('at', at, 'buy_milli', buy_milli, 'sell_milli', sell_milli)
-		 FROM rate ORDER BY id DESC LIMIT 1), 'null')",
+		"SELECT coalesce((SELECT json_object('at', at, 'buy_milli', buy_milli, 'sell_milli', sell_milli,
+			'before', (SELECT json_object('at', b.at, 'buy_milli', b.buy_milli, 'sell_milli', b.sell_milli) FROM rate b
+				WHERE date(b.at, 'unixepoch', 'localtime') < date(r.at, 'unixepoch', 'localtime') ORDER BY b.id DESC LIMIT 1))
+		 FROM rate r ORDER BY id DESC LIMIT 1), 'null')",
 		&[],
 	)
 }
@@ -380,14 +382,15 @@ pub fn for_sale(conn: &Connection) -> Result<Value> {
 
 /// Everything about the stock, for the main screen. `again` is what one piece of the last
 /// purchase would cost now, in hundredths of a baht; null without a rate. Kyat are bought by
-/// selling baht, so that rate counts if it was written. `old_price` is a price in kyat from
+/// selling baht, so that rate counts if it was written. `no_cost` counts purchases
+/// whose cost nobody wrote yet. `old_price` is a price in kyat from
 /// before 0.7.0, for an item without a price in baht.
 pub fn list(conn: &Connection) -> Result<Value> {
 	let sql = format!(
 		"WITH today AS (SELECT coalesce(sell_milli, buy_milli) milli FROM rate ORDER BY id DESC LIMIT 1),
-		 newest AS (SELECT * FROM batch WHERE id IN (SELECT max(id) FROM batch GROUP BY item_id))
+		 newest AS (SELECT * FROM batch WHERE id IN (SELECT max(id) FROM batch WHERE cost_state != 1 GROUP BY item_id))
 		 SELECT json_group_array(json_object('id', id, 'code', code, 'name', name, 'size', size, 'colour', colour,
-			'price', price_thb, 'old_price', iif(price_thb IS NULL, price, NULL), 'free', free, 'pieces', pieces, 'value', value, 'value_thb', value_thb, 'again', again,
+			'price', price_thb, 'old_price', iif(price_thb IS NULL, price, NULL), 'free', free, 'pieces', pieces, 'value', value, 'value_thb', value_thb, 'again', again, 'no_cost', no_cost,
 			'batches', json(batches))) FROM (
 		 SELECT i.id, i.code, i.name, i.size, i.colour, i.price, i.price_thb, {FREE} free,
 			(SELECT coalesce(sum(remaining), 0) FROM batch WHERE item_id = i.id) pieces,
@@ -396,10 +399,11 @@ pub fn list(conn: &Connection) -> Result<Value> {
 			 WHERE item_id = i.id AND remaining > 0) value_thb,
 			(SELECT CAST(round((iif(n.currency = 'THB', n.goods_cents, n.goods_cents * 1000.0 / (SELECT milli FROM today))
 				+ iif(n.extra = 0, 0, n.extra * 100000.0 / (SELECT milli FROM today))) / n.qty) AS INTEGER) FROM newest n WHERE n.item_id = i.id) again,
-			(SELECT json_group_array(json_object('id', id, 'at', at, 'qty', qty, 'remaining', remaining,
-				'currency', currency, 'goods_cents', goods_cents, 'rate_milli', rate_milli,
+			(SELECT count(*) FROM batch WHERE item_id = i.id AND cost_state = 1) no_cost,
+			(SELECT json_group_array(json_object('id', id, 'at', at, 'cost_state', cost_state, 'qty', qty, 'remaining', remaining,
+				'currency', currency, 'goods_cents', goods_cents, 'rate_milli', rate_milli, 'baht_milli', baht_milli,
 				'extra', extra, 'total', total, 'total_thb', total_thb)) FROM
-				(SELECT * FROM batch WHERE item_id = i.id ORDER BY id DESC LIMIT 10)) batches
+				(SELECT * FROM batch WHERE item_id = i.id ORDER BY cost_state = 1 DESC, id DESC LIMIT 10)) batches
 		 FROM item i WHERE EXISTS (SELECT 1 FROM batch WHERE item_id = i.id)
 		 ORDER BY i.name, i.id)"
 	);

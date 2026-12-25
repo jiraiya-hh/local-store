@@ -129,8 +129,13 @@ UPDATE sale_line SET price = (SELECT CAST(round(sale_line.price * 100000.0 / s.r
 	WHERE sale_id IN (SELECT id FROM sale WHERE status = 'open');
 ";
 
+/// Since 0.9.0 a seller can add an item while selling it. `cost_state`: 0 the cost was written
+/// with the purchase, 1 nobody wrote it yet and it counts as nothing, 2 it was written later.
+const COST_LATER: &str =
+	"ALTER TABLE batch ADD COLUMN cost_state INTEGER NOT NULL DEFAULT 0 CHECK (cost_state IN (0,1,2));";
+
 /// The form of the data this program knows.
-const VERSION: i64 = 6;
+const VERSION: i64 = 7;
 
 /// Data of a newer app must not be changed by an older one.
 pub fn not_newer(version: i64) -> Result<()> {
@@ -181,6 +186,9 @@ pub fn prepare(conn: &mut Connection) -> Result<()> {
 	}
 	if version < 6 {
 		work.execute_batch(PRICES_IN_BAHT)?;
+	}
+	if version < 7 {
+		work.execute_batch(COST_LATER)?;
 	}
 	work.pragma_update(None, "user_version", VERSION)?;
 	Ok(work.commit()?)

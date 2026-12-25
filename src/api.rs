@@ -5,6 +5,7 @@ use crate::backup;
 use crate::db;
 use crate::error::{refuse, Error, Result};
 use crate::import::{self, Import};
+use crate::late::{self, Paid};
 use crate::report::{self, Expense};
 use crate::sales::{self, Order, Payment};
 use crate::stock::{self, Bought};
@@ -84,6 +85,7 @@ pub fn router(app: App) -> Router {
 			post(save_import).layer(DefaultBodyLimit::max(MOST_BYTES)),
 		)
 		.route("/api/batch/{id}/remove", post(undo_stock_in))
+		.route("/api/batch/{id}/cost", post(set_cost))
 		.route("/api/item/{id}/name", post(rename))
 		.route("/api/item/{id}/price", post(set_price))
 		.route("/api/item/{id}/out", post(write_off))
@@ -365,6 +367,11 @@ async fn save_import(State(app): State<App>, Json(import): Json<Import>) -> Done
 
 async fn undo_stock_in(State(app): State<App>, Path(id): Path<i64>) -> Done {
 	stock::undo_stock_in(&mut app.db(), id)?;
+	done()
+}
+
+async fn set_cost(State(app): State<App>, Path(id): Path<i64>, Json(paid): Json<Paid>) -> Done {
+	late::set_cost(&mut app.db(), id, &paid)?;
 	done()
 }
 

@@ -42,7 +42,8 @@ try {
 	await at("ငွေရပြီး၊ ပို့ရန်ကျန်"); await shot("send");
 	await page.tap("ပစ္စည်း ပြန်လက်ခံရန်"); await shot("return"); await close();
 	await page.run("scrollTo(0, 0)");
-	await page.tap("ဘတ်ဈေး"); await page.fill("ကျပ်ရောင်း", "150"); await page.fill("ဘတ်ရောင်း", "148"); await shot("rate");
+	await page.tap("ဘတ်ဈေး"); await page.run(`{ const put = (id, value) => { const i = $(id).querySelector("input"); i.value = value; i.oninput(); }; put("sellcalc", "300"); put("buycalc", "100000"); }`); await shot("convert");
+	await page.fill("ကျပ်ရောင်း", "150"); await page.fill("ဘတ်ရောင်း", "148"); await at("အခု ဘတ်ဈေး"); await shot("rate"); await page.run("scrollTo(0, 0)");
 	await page.tap("ပစ္စည်း"); await page.sees("လက်ကျန်"); await page.run("scrollTo(0, 0)"); await shot("stock");
 	await page.tap("ဖွင့်ရန်"); await shot("item"); await close();
 	await page.tap("ပစ္စည်း ထည့်ရန်");
@@ -61,6 +62,8 @@ try {
 	await phone.sees("ထည် ကျန်"); await phone.run(`$("back").hidden = true; $("name").value = "ဆုဆု"`);
 	await phone.tap("ရှပ်အင်္ကျီ"); await phone.tap("ရှပ်အင်္ကျီ"); await phone.picture("order.png");
 	await phone.run(`$("deliver").click(); $("address").value = "မမြ၊ ဈေးလမ်း"; $("fee").value = "20"; $("fee").oninput(); scrollTo(0, 9999)`); await phone.picture("deliver.png");
+	await phone.run(`$("clear").click(); $("deliver").click(); $("find").value = "ကုတ်အင်္ကျီ"; draw()`); await phone.tap("စာရင်းထဲ မရှိသေးလျှင်");
+	await phone.run(`$("newprice").value = "300"; $("newqty").value = "1"; $("newleft").value = "4"; document.activeElement.blur(); scrollTo(0, 60)`); await phone.picture("unlisted.png");
 	execFileSync("python3", ["-c", `
 import glob, os, sys
 from PIL import Image

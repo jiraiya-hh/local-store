@@ -5,6 +5,7 @@ mod backup;
 mod db;
 mod error;
 mod import;
+mod late;
 mod report;
 mod sales;
 mod stock;

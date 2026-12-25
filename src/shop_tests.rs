@@ -25,6 +25,7 @@ fn order(key: &str, lines: &[(i64, i64)]) -> Order {
 		seller: "Mya".into(),
 		key: key.into(),
 		delivery: None,
+		unlisted: Vec::new(),
 		lines: lines
 			.iter()
 			.map(|&(item_id, qty)| Wanted { item_id, qty })
@@ -441,7 +442,7 @@ fn nothing_gets_lost_in_a_long_time() {
 	let (mut refused, mut returns) = (0, 0);
 	for n in 0..1500 {
 		let key = n.to_string();
-		let done = match dice(6) {
+		let done = match dice(8) {
 			0 => {
 				let size = ["S", "M", "L"][dice(3) as usize];
 				stock_in(
@@ -482,7 +483,21 @@ fn nothing_gets_lost_in_a_long_time() {
 				returns += i64::from(back.is_ok());
 				back
 			}
-			_ => write_off(&mut conn, 1 + dice(3), 1 + dice(2), "Lost"),
+			5 => write_off(&mut conn, 1 + dice(3), 1 + dice(2), "Lost"),
+			6 => {
+				let new = Unlisted {
+					name: "Shirt".into(),
+					size: ["S", "M", "L", "XL", "XXL", "3XL"][dice(6) as usize]
+						.into(),
+					..unlisted("", 100 + dice(20_000), 1 + dice(3), dice(4))
+				};
+				place(&mut conn, &with(&key, &[], vec![new])).map(|_| ())
+			}
+			_ => late::set_cost(
+				&mut conn,
+				1 + dice(n / 6 + 1),
+				&paid("THB", dice(20_000)),
+			),
 		};
 		refused += i64::from(done.is_err());
 		all_is_found(&conn);
@@ -490,10 +505,199 @@ fn nothing_gets_lost_in_a_long_time() {
 			WHERE item_id = i.id) < (SELECT coalesce(sum(l.qty), 0) FROM sale_line l JOIN sale s
 			ON s.id = l.sale_id WHERE s.status = 'open' AND l.item_id = i.id)"), 0, "more held than there is");
 	}
+	assert_eq!(
+		one(&conn, "SELECT sum(cost_thb) FROM comeback"),
+		one(&conn, "SELECT sum(back_thb) FROM taken")
+	);
+	let late = one(&conn, "SELECT count(*) FROM batch WHERE cost_state = 2");
+	assert!(late > 10, "only {late} costs written later");
 	assert!(
 		refused < 1300 && returns > 10,
 		"{refused} refused, {returns} returns"
 	);
 	assert_eq!(one(&conn, "SELECT count(*) FROM sale s WHERE status = 'paid' AND total <
 		(SELECT coalesce(sum(refund), 0) FROM comeback c JOIN sale_line l ON l.id = c.line_id WHERE l.sale_id = s.id)"), 0);
+}
+
+fn unlisted(name: &str, price: i64, qty: i64, left: i64) -> Unlisted {
+	Unlisted {
+		name: name.into(),
+		size: "M".into(),
+		colour: String::new(),
+		price,
+		qty,
+		left,
+	}
+}
+
+fn with(key: &str, lines: &[(i64, i64)], new: Vec<Unlisted>) -> Order {
+	Order {
+		unlisted: new,
+		..order(key, lines)
+	}
+}
+
+fn paid(currency: &str, cents: i64) -> late::Paid {
+	late::Paid {
+		currency: currency.into(),
+		cents,
+		rate_milli: 130_000,
+	}
+}
+
+#[test]
+fn an_item_can_be_added_while_selling_it() {
+	let mut conn = in_memory();
+	let coat = |key: &str| with(key, &[], vec![unlisted("Coat", 30_000, 2, 3)]);
+	assert_eq!(place(&mut conn, &coat("a")).unwrap(), 1);
+	assert_eq!(place(&mut conn, &coat("a")).unwrap(), 1, "sent twice");
+	assert_eq!(one(&conn, "SELECT count(*) FROM batch"), 1);
+	assert_eq!(free(&conn, 1).unwrap(), 3);
+	assert_eq!(full_price(&conn, 1).unwrap(), 60_000);
+	let twice = place(&mut conn, &coat("b")).unwrap_err();
+	assert!(format!("{twice:?}").contains("already in the list"));
+	// The three listed ones and one more that was hanging in the shop.
+	place(
+		&mut conn,
+		&with("c", &[(1, 3)], vec![unlisted("coat", 25_000, 1, 0)]),
+	)
+	.unwrap();
+	assert_eq!(free(&conn, 1).unwrap(), 0);
+	assert_eq!(one(&conn, "SELECT price_thb FROM item"), 30_000);
+	for wrong in [
+		unlisted(" ", 1, 1, 0),
+		unlisted("Hat", 1, 0, 0),
+		unlisted("Hat", -1, 1, 0),
+		unlisted("Hat", 1, 1, -1),
+	] {
+		assert!(place(&mut conn, &with("d", &[], vec![wrong])).is_err());
+	}
+	assert_eq!(
+		one(&conn, "SELECT count(*) FROM item"),
+		1,
+		"nothing is left of a refused order"
+	);
+	cancel(&conn, 1).unwrap();
+	assert_eq!(
+		free(&conn, 1).unwrap(),
+		2,
+		"a cancelled piece still hangs in the shop"
+	);
+}
+
+#[test]
+fn a_cost_written_later_reaches_every_piece() {
+	let mut conn = in_memory();
+	let mut first = bought("a", "M", 2, 100, 130, 0);
+	first.name = "Coat".into();
+	stock_in(&mut conn, &first).unwrap();
+	// Two with a known cost in one order, then one line from two batches without a cost.
+	place(&mut conn, &with("a", &[(1, 1)], vec![])).unwrap();
+	place(
+		&mut conn,
+		&with("b", &[(1, 1)], vec![unlisted("Coat", 30_000, 4, 5)]),
+	)
+	.unwrap();
+	pay(&mut conn, 1, &baht(18_000, 130)).unwrap();
+	pay(&mut conn, 2, &baht(138_000, 130)).unwrap();
+	all_is_found(&conn);
+	let line = one(&conn, "SELECT max(id) FROM sale_line");
+	give_back(&mut conn, line, 1, 0).unwrap();
+	give_back(&mut conn, line, 2, 1).unwrap();
+	write_off(&mut conn, 1, 1, "Lost").unwrap();
+	let batch = one(&conn, "SELECT id FROM batch WHERE cost_state = 1");
+	let known = one(&conn, "SELECT sum(cost) FROM taken");
+	assert_eq!(known, 26_000, "only the two with a cost");
+	assert!(late::set_cost(&mut conn, 1, &paid("THB", 5_000)).is_err());
+	// Written, and corrected once.
+	for (p, kyat, cents) in [
+		(paid("MMK", 1_000_000), 10_000, 7_692),
+		(paid("THB", 5_000), 6_500, 5_000),
+	] {
+		late::set_cost(&mut conn, batch, &p).unwrap();
+		all_is_found(&conn);
+		assert_eq!(one(&conn, "SELECT sum(cost) FROM taken"), 26_000 + 5 * kyat);
+		assert_eq!(one(&conn, "SELECT sum(cost) FROM comeback"), 3 * kyat);
+		assert_eq!(one(&conn, "SELECT sum(cost_thb) FROM comeback"), 3 * cents);
+		assert_eq!(
+			one(&conn, "SELECT cost FROM comeback ORDER BY id LIMIT 1"),
+			kyat
+		);
+		assert_eq!(one(&conn, "SELECT cost_thb FROM write_off"), cents);
+		assert_eq!(one(&conn, "SELECT value FROM batch WHERE id = 2"), 7 * kyat);
+	}
+}
+
+#[test]
+fn a_return_from_two_batches_gets_each_cost() {
+	let mut conn = in_memory();
+	place(
+		&mut conn,
+		&with("a", &[], vec![unlisted("Coat", 100, 1, 2)]),
+	)
+	.unwrap();
+	let mut more = bought("b", "M", 3, 100, 130, 0);
+	more.name = "Coat".into();
+	stock_in(&mut conn, &more).unwrap();
+	// Three pieces without a cost and one for 100 baht, all in one line.
+	place(&mut conn, &order("c", &[(1, 4)])).unwrap();
+	pay(&mut conn, 2, &baht(1000, 130)).unwrap();
+	let line = one(&conn, "SELECT max(id) FROM sale_line");
+	give_back(&mut conn, line, 2, 0).unwrap();
+	give_back(&mut conn, line, 1, 2).unwrap();
+	late::set_cost(&mut conn, 1, &paid("THB", 5_000)).unwrap();
+	all_is_found(&conn);
+	let cost = |n: i64| {
+		one(
+			&conn,
+			&format!("SELECT cost_thb FROM comeback WHERE id = {n}"),
+		)
+	};
+	assert_eq!((cost(1), cost(2)), (10_000 + 5_000, 5_000));
+}
+
+#[test]
+fn the_report_counts_pieces_without_a_cost() {
+	let mut conn = in_memory();
+	place(
+		&mut conn,
+		&with("a", &[], vec![unlisted("Coat", 10_000, 2, 1)]),
+	)
+	.unwrap();
+	pay(&mut conn, 1, &baht(20_000, 130)).unwrap();
+	let report = |conn: &Connection| {
+		crate::report::report(conn, "2000-01-01", "2999-12-31").unwrap()
+	};
+	let r = report(&conn);
+	assert_eq!(
+		(&r["no_cost"], &r["gain"]["baht"]),
+		(&2.into(), &20_000.into())
+	);
+	assert_eq!(stock::list(&conn).unwrap()[0]["again"], Value::Null);
+	late::set_cost(&mut conn, 1, &paid("THB", 6_000)).unwrap();
+	let r = report(&conn);
+	assert_eq!(
+		(&r["no_cost"], &r["gain"]["baht"]),
+		(&0.into(), &8_000.into())
+	);
+	assert_eq!(r["shelf"]["baht"], 6_000);
+}
+
+#[test]
+fn the_rate_of_an_earlier_day_is_kept_for_comparing() {
+	let conn = in_memory();
+	for (rate, days) in [(140_000, 5), (145_000, 2), (999_000, 0), (150_000, 0)] {
+		set_rate(&conn, rate, None).unwrap();
+		conn.execute(
+			"UPDATE rate SET at = unixepoch('now', '-' || ? || ' days') WHERE buy_milli = ?",
+			[days, rate],
+		)
+		.unwrap();
+	}
+	let seen = stock::rate(&conn).unwrap();
+	assert_eq!(seen["buy_milli"], 150_000);
+	assert_eq!(
+		seen["before"]["buy_milli"], 145_000,
+		"a mistake of today is not last time"
+	);
 }

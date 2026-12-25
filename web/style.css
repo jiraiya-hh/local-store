@@ -37,6 +37,9 @@ dialog::backdrop { background: rgb(23 32 58 / .5); }
 table { width: 100%; border-collapse: collapse; font-size: 14px; margin: 8px 0 16px; }
 th, td { border: 1px solid var(--line); padding: 6px 4px; text-align: left; }
 .notice { border-left: 4px solid var(--bad); padding: 4px 0 4px 16px; margin: 0 0 24px; }
+.calc .row { align-items: end; } .calc .row i { flex: 0 0 auto; font-style: normal; line-height: 48px; }
+#compare { margin-bottom: 32px; }
+.notice.plain { border-color: var(--main); margin: 16px 0; }
 .check { display: flex; align-items: center; gap: 12px; min-height: 48px; margin-top: 16px; font-size: 17px; color: var(--ink); }
 .check input { width: 24px; min-height: 24px; }
 #spans button[aria-pressed=true] { background: var(--ink); border-color: var(--ink); color: #fff; }

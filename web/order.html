@@ -9,6 +9,15 @@
 <p><label><span data-tr>Your name</span><input id="name" maxlength="30" autocomplete="off"></label></p>
 <p><input id="find" type="search" placeholder="Find by name or code" aria-label="Find by name or code" autocomplete="off"></p>
 <div class="items" id="items"></div>
+<p style="margin-top:16px"><button id="missing" data-tr>Not in the list? Add it here</button></p>
+<form id="unlisted" class="notice plain" hidden>
+<p><label><span data-tr>Item</span><input id="newname" maxlength="60" autocomplete="off"></label></p>
+<div class="row"><label><span data-tr>Size</span><input id="newsize" maxlength="30" autocomplete="off"></label><label><span data-tr>Colour</span><input id="newcolour" maxlength="30" autocomplete="off"></label></div>
+<div class="row" style="align-items:end"><label><span data-tr>Selling price of one piece, baht</span><input id="newprice" inputmode="decimal" autocomplete="off"></label><label><span data-tr>Pieces to sell now</span><input id="newqty" inputmode="numeric" autocomplete="off"></label></div>
+<p><label><span data-tr>More of it left in the shop, if you know</span><input id="newleft" inputmode="numeric" autocomplete="off"></label></p>
+<div class="actions"><button class="main" data-tr>Add to this order</button><button type="button" id="nonew" data-tr>Close</button></div>
+</form>
+<div id="added"></div>
 <p><label class="check"><input type="checkbox" id="deliver"> <span data-tr>Deliver this order</span></label></p>
 <div id="where" hidden><label><span data-tr>Name, place and phone number</span><input id="address" maxlength="200" autocomplete="off"></label><label style="margin-top:12px"><span data-tr>Delivery fee, baht</span><input id="fee" inputmode="decimal" autocomplete="off"></label></div>
 <div class="bar"><button id="clear" data-tr>Clear</button><button id="send" class="main" disabled data-tr>Send</button></div>
@@ -22,8 +31,10 @@ const seller = () => $("name").value.trim() || "Phone";
 // On the main device itself there is a way back to its own screen.
 $("back").hidden = location.hostname !== "localhost";
 $("orders").onclick = () => { location.href = "/main"; };
-let items = [], chosen = new Map(), key = null, sending = false;
+// `added` are items that were not in the list yet.
+let items = [], chosen = new Map(), added = [], key = null, sending = false;
 
+const empty = () => !chosen.size && !added.length;
 function say(text, kind) { $("said").textContent = text; $("said").className = kind; }
 async function ask(path, body, asFile) {
 	const options = { headers: { "X-Code": localStorage.getItem("code") || "" }, signal: AbortSignal.timeout(asFile ? 60000 : 8000) };
@@ -61,30 +72,54 @@ function draw() {
 			item.name, h("small", {}, [item.code, details(item)].filter(Boolean).join(" · ")), h("small", {}, amount("THB", item.price)), h("small", {}, tr("{0} left", item.free)), count > 0 && h("b", {}, String(count)));
 	}));
 	if (!found.length) $("items").append(h("p", { class: "soft" }, items.length ? tr("Nothing found.") : tr("No stock yet. Add it on the main device.")));
-	const total = items.reduce((sum, i) => sum + i.price * (chosen.get(i.id) || 0), 0) + (chosen.size ? feeNow() || 0 : 0);
+	const total = items.reduce((sum, i) => sum + i.price * (chosen.get(i.id) || 0), 0) + added.reduce((sum, a) => sum + a.price * a.qty, 0) + (!empty() ? feeNow() || 0 : 0);
 	$("send").textContent = total ? tr("Send {0}", amount("THB", total)) : tr("Send");
-	$("send").disabled = !chosen.size || sending;
+	$("send").disabled = empty() || sending;
+	$("missing").disabled = sending;
+	$("added").replaceChildren(...added.map((a) => h("div", { class: "card" },
+		h("div", { class: "top" }, h("span", {}, tr("{0} × {1}", a.qty, [a.name, details(a)].filter(Boolean).join(", "))), h("span", {}, amount("THB", a.price * a.qty))),
+		h("div", { class: "actions" }, h("button", { class: "danger", disabled: sending, onclick: () => { added = added.filter((other) => other !== a); key = null; draw(); } }, tr("Remove"))))));
 	$("clear").disabled = sending;
 }
 $("find").oninput = draw;
+$("missing").onclick = () => {
+	// What was searched for in vain is probably its name.
+	if (!$("newname").value) $("newname").value = $("find").value.trim();
+	$("newqty").value = $("newqty").value || "1";
+	$("unlisted").hidden = false; $("missing").hidden = true;
+	$($("newname").value ? "newprice" : "newname").focus();
+};
+function closeNew() { $("unlisted").reset(); $("unlisted").hidden = true; $("missing").hidden = false; }
+$("nonew").onclick = closeNew;
+$("unlisted").onsubmit = (e) => {
+	e.preventDefault();
+	const text = (id) => $(id).value.trim();
+	const one = { name: text("newname"), size: text("newsize"), colour: text("newcolour"), price: number($("newprice"), 100), qty: number($("newqty")), left: text("newleft") ? number($("newleft")) : 0 };
+	if (!one.name || one.price === null || !one.qty || one.left === null) { say(tr("Write the item, its price and how many pieces."), "bad"); return; }
+	const same = (i) => ["name", "size", "colour"].every((k) => i[k].toLowerCase() === one[k].toLowerCase());
+	// Counted twice otherwise. When all listed pieces are chosen, one more may be added.
+	if (added.some(same) || items.some((i) => same(i) && i.free > (chosen.get(i.id) || 0))) { say(tr("This item is already there. Tap it in the list."), "bad"); return; }
+	added.push(one); key = null; say("", ""); $("find").value = ""; closeNew(); draw();
+};
 /** Brings the newest stock and prices, but never while an order is being chosen. */
 async function renew() {
-	if (chosen.size || sending || document.hidden) return;
+	if (!empty() || sending || document.hidden) return;
 	const fresh = await ask("items");
-	if (chosen.size || sending || JSON.stringify(fresh) === JSON.stringify(items)) return;
+	if (!empty() || sending || JSON.stringify(fresh) === JSON.stringify(items)) return;
 	items = fresh; draw();
 }
-$("clear").onclick = () => { chosen.clear(); key = null; say("", ""); draw(); };
+$("clear").onclick = () => { chosen.clear(); added = []; key = null; say("", ""); draw(); };
 $("send").onclick = async () => {
+	if (!$("unlisted").hidden) { say(tr("Tap Add to this order first, or Close."), "bad"); return; }
 	const fee = feeNow(), delivery = $("deliver").checked ? { address: $("address").value, fee } : null;
 	if (delivery && (!delivery.address.trim() || fee === null)) { say(tr("Write where to deliver, and the fee as a number."), "bad"); return; }
 	key = key || newKey();
 	sending = true; draw(); say(tr("Sending…"), "");
 	const began = performance.now();
 	try {
-		const { id } = await ask("order", { seller: seller(), key, delivery, lines: [...chosen].map(([item_id, qty]) => ({ item_id, qty })) });
+		const { id } = await ask("order", { seller: seller(), key, delivery, lines: [...chosen].map(([item_id, qty]) => ({ item_id, qty })), unlisted: added });
 		say(tr("Order {0} arrived in {1} s", id, ((performance.now() - began) / 1000).toFixed(1)), "good");
-		chosen.clear(); key = null; $("find").value = $("address").value = $("fee").value = ""; $("deliver").checked = false; $("where").hidden = true;
+		chosen.clear(); added = []; key = null; $("find").value = $("address").value = $("fee").value = ""; $("deliver").checked = false; $("where").hidden = true;
 		reportMissed().catch(() => {});
 	} catch (e) {
 		say(e.message, "bad");
